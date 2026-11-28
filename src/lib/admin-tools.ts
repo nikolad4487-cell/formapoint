@@ -15,6 +15,7 @@ export interface SiteSettings {
   payment_icons?: Record<string, string>;
   cancellation_days?: number | null;
   final_payment_days?: number | null;
+  final_payment_workday_adjustment?: boolean;
   policies_approved?: boolean;
   created_at: string;
 }

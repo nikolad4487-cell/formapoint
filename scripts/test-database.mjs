@@ -56,6 +56,7 @@ try {
         '202611280023_aircash_bank_barcode.sql',
         '202611280024_registration_birthdays.sql',
         '202611280025_payment_processing.sql',
+        '202611280026_final_payment_deadline.sql',
       ].includes(file)
     )
       continue;
@@ -233,9 +234,19 @@ try {
     sql(readFileSync('public/migracije/202611280024_registration_birthdays.sql', 'utf8')),
   );
   console.log(sql(readFileSync('tests/registration-birthdays.sql', 'utf8')));
+  sql(
+    `insert into public.orders(id,user_id,title,description,total_cents,payment_model,payment_method,status)values('b2600000-0000-4000-8000-000000000009','33333333-3333-4333-8333-333333333333','Stara probna narudžba','Izričita provjera usvajanja obračuna stare narudžbe',3000,'full','card','deposit_pending');insert into public.payment_installments(order_id,installment,amount_cents)values('b2600000-0000-4000-8000-000000000009',1,3000);`,
+  );
   console.log(sql(readFileSync('public/migracije/202611280025_payment_processing.sql', 'utf8')));
   console.log(sql(readFileSync('public/migracije/202611280025_payment_processing.sql', 'utf8')));
   console.log(sql(readFileSync('tests/payment-processing.sql', 'utf8')));
+  console.log(
+    sql(readFileSync('public/migracije/202611280026_final_payment_deadline.sql', 'utf8')),
+  );
+  console.log(
+    sql(readFileSync('public/migracije/202611280026_final_payment_deadline.sql', 'utf8')),
+  );
+  console.log(sql(readFileSync('tests/final-payment-deadline.sql', 'utf8')));
   console.log(
     'PostgreSQL integracijske provjere su prošle. Auth i Storage sheme su minimalni testni adapteri, ne puni Supabase.',
   );

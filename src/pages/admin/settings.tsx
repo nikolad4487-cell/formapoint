@@ -563,7 +563,7 @@ export function PlatformSettings() {
                           />
                         </label>
                         <label>
-                          Rok za drugu uplatu kod modela 50/50 (dani)
+                          Rok druge uplate od dana predaje rada (50/50, dani)
                           <input
                             name="final_payment_days"
                             type="number"
@@ -582,6 +582,10 @@ export function PlatformSettings() {
                         Pravila su pravno provjerena i odobrena za nove narudžbe
                       </label>
                       <p>
+                        Druga uplata dospijeva nakon navedenog broja kalendarskih dana od predaje
+                        gotovog rada na pregled, do kraja dana dospijeća. Ako zadnji dan pada u
+                        subotu, nedjelju ili blagdan u Hrvatskoj, uz nadogradnju 026 pomiče se na
+                        sljedeći radni dan. Izvornik ostaje zaključan do potvrde cijele uplate.
                         Rokovi se zaključavaju na novoj narudžbi. Ne mijenjaju ranije ugovorene
                         uvjete i ne otkazuju automatski narudžbe.
                       </p>

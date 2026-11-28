@@ -34,10 +34,33 @@ export async function rpc<T = unknown>(
 }
 export async function invoke<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await requireDb().functions.invoke(name, { body });
-  if (error)
+  if (error) {
+    // Prikaži samo unaprijed definirane poslovne poruke, nikada sirove Stripe pogreške.
+    if (name === 'checkout' && error.context instanceof Response) {
+      try {
+        const body = await error.context.clone().json();
+        if (
+          [
+            'checkout_retry',
+            'checkout_processing',
+            'checkout_not_owner',
+            'checkout_admin_required',
+            'checkout_reprice_blocked',
+            'checkout_price_changed',
+          ].includes(body.code) &&
+          typeof body.error === 'string'
+        )
+          throw new CheckoutMessage(body.error);
+      } catch (cause) {
+        if (cause instanceof CheckoutMessage) throw cause;
+      }
+    }
     throw new Error(
       'Zahtjev nije uspio. Provjerite konfiguraciju integracije i pokušajte ponovno.',
     );
+  }
   if (data?.error) throw new Error(data.error);
   return data as T;
 }
+
+class CheckoutMessage extends Error {}

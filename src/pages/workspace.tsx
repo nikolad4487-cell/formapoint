@@ -1,3 +1,4 @@
+import { FinalPaymentInfo } from '../components/final-payment-info';
 import { ProcessingCost, type ProcessingPlan } from '../components/processing-cost';
 import { BirthdayFields } from '../components/birthday-fields';
 import { validBirthday } from '../lib/birthday';
@@ -808,9 +809,7 @@ export function OrderDetailPage({ admin = false }: { admin?: boolean }) {
                 Ugovoreni rok za zahtjev za otkazivanje: {localDate(order.cancellation_deadline_at)}
               </p>
             )}
-            {order.payment_model === 'split' && order.final_payment_due_at && (
-              <p>Ugovoreni rok završne uplate: {localDate(order.final_payment_due_at)}</p>
-            )}
+            <FinalPaymentInfo order={order} />
             <OrderPayment order={order} admin={admin} />
             {order.checkout_details && (
               <dl className="checkout-details">

@@ -1,3 +1,6 @@
+import { LegacyProcessingRefresh } from './legacy-processing-refresh';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/use-auth';
 import { ProcessingCost } from './processing-cost';
 import {
   paymentDescription,
@@ -19,6 +22,7 @@ import { EuroInput } from './euro-input';
 import { ConfirmationDialog } from './ui/dialog';
 
 export function OrderPayment({ order, admin = false }: { order: Order; admin?: boolean }) {
+  const { session, role } = useAuth();
   const site = useRows<{ stripe_enabled: boolean; maintenance: boolean }>('site_settings');
   const installments = useRows<{
     id: string;
@@ -41,6 +45,21 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
     (i) => i.installment === (order.status === 'final_pending' ? 2 : 1),
   );
   if (!pending) return null;
+  if (!admin && session && session.user.id !== order.user_id)
+    return (
+      <section className="notice">
+        <div>
+          <h3>Plaćanje iz drugog računa nije dostupno</h3>
+          <p>
+            Ova narudžba pripada drugom računu ili ranijoj gostujućoj kupnji. Otvorite je iz
+            izvornog računa ili se obratite podršci za provjeru povezivanja.
+          </p>
+          {role === 'ADMIN' && (
+            <Link to={`/admin/narudzbe/${order.id}`}>Otvori narudžbu u administraciji</Link>
+          )}
+        </div>
+      </section>
+    );
   if (bank)
     return (
       <section className="notice bank-instructions">
@@ -255,6 +274,7 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
           {description || 'Učitavam naziv usluge…'}
           <small className="payment-reference-hint">{paymentReferenceHint}</small>
         </p>
+        <LegacyProcessingRefresh order={order} />
         <ChangePaymentMethod order={order} />
         {enabled && (
           <Button

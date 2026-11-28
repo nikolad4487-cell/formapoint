@@ -72,7 +72,8 @@ export function WorkDeliveryUpload({ orderId }: { orderId: string }) {
             </label>
           )}
           <p>
-            Pri objavi završnog rada s modelom 50/50 narudžba prelazi na čekanje druge uplate.
+            Pri objavi završnog rada s modelom 50/50 bilježi se predaja rada na pregled i počinje
+            ugovoreni rok druge uplate (zadano 14 dana). Narudžba prelazi na čekanje druge uplate.
             Jednokratno plaćanje nema drugu uplatu.
           </p>
         </>

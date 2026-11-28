@@ -7,6 +7,9 @@ Deno.test(
     let handler: (req: Request) => Promise<Response>;
     let reservations = 0;
     let checkoutMethod = 'card';
+    let ownsOrder = true;
+    let sessionScenario = 'new';
+    let expiredUpdates = 0;
     let charge: {
       amount_cents: number;
       base_amount_cents?: number;
@@ -41,17 +44,29 @@ Deno.test(
           email: 'test@example.invalid',
         });
       if (url.pathname === '/rest/v1/orders')
-        return json({ payment_method: checkoutMethod, payment_model: 'full', title: 'Narudžba' });
+        return json(
+          ownsOrder
+            ? { payment_method: checkoutMethod, payment_model: 'full', title: 'Narudžba' }
+            : [],
+        );
       if (url.pathname === '/rest/v1/order_items')
         return json([{ name: 'Završni rad - izrada', quantity: 1 }]);
       if (url.pathname === '/rest/v1/rpc/rate_limit') return json(null);
       if (url.pathname === '/rest/v1/rpc/reserve_checkout_payment') {
         reservations++;
         return json({
-          id: '22222222-2222-4222-8222-222222222222',
+          id:
+            sessionScenario === 'expired' && reservations === 1
+              ? '33333333-3333-4333-8333-333333333333'
+              : '22222222-2222-4222-8222-222222222222',
           ...charge,
           installment: 1,
-          provider_session_id: null,
+          provider_session_id:
+            sessionScenario === 'expired' && reservations === 1
+              ? 'cs_expired_fixture'
+              : sessionScenario === 'complete'
+                ? 'cs_complete_fixture'
+                : null,
           created_at: new Date().toISOString(),
         });
       }
@@ -63,7 +78,19 @@ Deno.test(
           url: 'https://checkout.stripe.com/c/pay/cs_test_fixture',
         });
       }
-      if (url.pathname === '/rest/v1/payments' && req.method === 'PATCH') return json(null);
+      if (url.hostname === 'api.stripe.com' && url.pathname.startsWith('/v1/checkout/sessions/'))
+        return json({
+          id: url.pathname.endsWith('cs_expired_fixture')
+            ? 'cs_expired_fixture'
+            : 'cs_complete_fixture',
+          object: 'checkout.session',
+          status: sessionScenario === 'expired' ? 'expired' : 'complete',
+          payment_status: sessionScenario === 'expired' ? 'unpaid' : 'paid',
+        });
+      if (url.pathname === '/rest/v1/payments' && req.method === 'PATCH') {
+        if ((await req.json()).status === 'expired') expiredUpdates++;
+        return json(null);
+      }
       throw new Error(`Unexpected test endpoint ${url.pathname}`);
     };
     try {
@@ -119,6 +146,38 @@ Deno.test(
           assert.equal((await handler(request())).status, 400);
           assert.equal(sessionForm, null);
           charge = { amount_cents: 100 };
+          reservations = 0;
+        },
+      );
+
+      await t.step(
+        'tuđi račun dobiva jasnu poruku prije rezervacije, a istek sesije se sigurno obnavlja',
+        async () => {
+          const request = () =>
+            new Request('https://test.invalid/checkout', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+              body: JSON.stringify({ order_id: orderId }),
+            });
+          ownsOrder = false;
+          const denied = await handler(request());
+          assert.equal(denied.status, 403);
+          assert.equal((await denied.json()).code, 'checkout_not_owner');
+          assert.equal(reservations, 0);
+          ownsOrder = true;
+          sessionScenario = 'expired';
+          assert.equal((await handler(request())).status, 200);
+          assert.equal(reservations, 2);
+          assert.equal(expiredUpdates, 1);
+          reservations = 0;
+          sessionForm = null;
+          sessionScenario = 'complete';
+          const processing = await handler(request());
+          assert.equal(processing.status, 409);
+          assert.equal((await processing.json()).code, 'checkout_processing');
+          assert.equal(reservations, 1);
+          assert.equal(sessionForm, null);
+          sessionScenario = 'new';
           reservations = 0;
         },
       );

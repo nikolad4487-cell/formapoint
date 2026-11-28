@@ -88,6 +88,9 @@ export interface Order {
   due_at: string | null;
   cancellation_deadline_at?: string | null;
   final_payment_due_at?: string | null;
+  final_payment_window_days?: number | null;
+  final_payment_workday_adjustment?: boolean | null;
+  work_published_at?: string | null;
   created_at: string;
 }
 export interface CartItem {

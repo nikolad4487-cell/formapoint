@@ -14,12 +14,26 @@ Za izradu pripremite i uz narudžbu priložite:
 
 🌐 **Narudžbu napravite preko https://www.formapoint.online/**: odaberite „Završni rad – izrada”, dodajte uslugu u košaricu te unesite podatke i priložite materijale. **Možete naručiti i kao gost, bez registracije.**
 
+**Zašto preporučujemo besplatan FormaPoint račun?**
+
+• Pristup narudžbama i datotekama s različitih uređaja i preglednika.
+• Praćenje statusa izrade, potvrđenih uplata i datuma dospijeća na jednom mjestu.
+• Razgovor o narudžbi i slanje materijala unutar aplikacije.
+• Pregled rada i preuzimanje završnih datoteka nakon potvrde cijele uplate.
+• Mogućnost primanja osobnih promocija i rođendanskog popusta, uz uključen newsletter.
+
+Registracija je preporučena radi lakšeg praćenja, a **kupnja kao gost i dalje je moguća**.
+
 💳 U košarici odaberite dostupan način plaćanja: **karticu, IBAN uplatu, Aircash ili PayPal**. Omogućeni novčanici prikazuju se kada su dostupni za vaš uređaj i naplatu.
 
 Možete platiti **jednokratno** ili odabrati **50/50**, ako svi artikli u košarici podržavaju taj model:
 
 • **Prije početka izrade:** 50 % vrijednosti usluge, odnosno **30 €**.
-• **Nakon predaje rada:** preostalih **30 €**, u roku od **14 dana**. Rad možete pregledati u aplikaciji, a preuzimanje se otključava nakon potvrde druge uplate.
+• **Nakon predaje gotovog rada na pregled u FormaPointu:** preostalih **30 €**, u roku od **14 kalendarskih dana od dana predaje**. Ako posljednji dan pada u subotu, nedjelju ili blagdan u Hrvatskoj, datum dospijeća pomiče se na **sljedeći radni dan**. Uplatu treba podmiriti do kraja tog dana.
+
+Točan datum predaje i dospijeća vidjet ćete uz svoju narudžbu. Primjer: rad predan **30. 11. 2026. → druga uplata dospijeva 14. 12. 2026.**
+
+Prije druge uplate možete otvoriti **pregled rada s vodenim žigom**. Završni izvornik ostaje zaključan i može se preuzeti tek nakon potvrde cijele uplate i sigurnosne provjere. Istek roka za uplatu ne otključava rad automatski.
 
 Od 1. 1. 2027., uz cijenu od 80 €, osnovni iznos svake polovice iznosi **40 €**. Model 50/50 dostupan je preko kartice, IBAN-a ili Aircasha kada ga košarica ponudi; PayPal je za jednokratno plaćanje.
 

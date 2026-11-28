@@ -1,3 +1,4 @@
+import { useSiteSettings } from '../hooks/use-site-settings';
 import { ProcessingCost, type ProcessingPlan } from '../components/processing-cost';
 import { paymentIcon } from '../lib/payment-icons';
 import { ServicePackageChoices } from '../components/service-packages';
@@ -128,6 +129,7 @@ const emptyDraft: Draft = {
   place: '',
 };
 export function CartPage() {
+  const site = useSiteSettings();
   const methodIcons = usePublicPaymentMethods();
   const cache = useQueryClient();
   const navigate = useNavigate();
@@ -608,7 +610,7 @@ export function CartPage() {
                             <span>
                               {model === 'full'
                                 ? 'Puni iznos prije početka izrade.'
-                                : '50% prije izrade, 50% nakon izrade i prije isporuke.'}
+                                : '50% prije izrade, preostalo nakon predaje rada na pregled.'}
                             </span>
                             {total != null && (
                               <b>
@@ -796,6 +798,17 @@ export function CartPage() {
                       <strong>Ukupno</strong>
                       <strong>{money(chargedTotal ?? price.data.total)}</strong>
                     </div>
+                    {step === 2 && chosen.model === 'split' && (
+                      <p className="split-payment-terms">
+                        Drugu uplatu plaćate u roku od {site.data?.final_payment_days ?? 14} dana od
+                        predaje gotovog rada na pregled u FormaPointu.{' '}
+                        {site.data?.final_payment_workday_adjustment
+                          ? 'Ako rok pada u subotu, nedjelju ili blagdan u Hrvatskoj, pomiče se na sljedeći radni dan. '
+                          : ''}
+                        Pregled je dostupan, a završni izvornik ostaje zaključan do potvrde cijele
+                        uplate.
+                      </p>
+                    )}
                     {step === 2 && (
                       <div className="checkout-due">
                         <p>

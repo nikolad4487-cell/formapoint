@@ -913,3 +913,148 @@ test('individualna ponuda pokazuje trošak prije prihvaćanja i pri promjeni mod
   await expect.poll(() => accepted?.p_model).toBe('split');
   expect(accepted.p_quote).toBe(quoteId);
 });
+
+test('50/50 prikazuje datum predaje, dospijeće i uvjet zaključanog izvornika', async ({ page }) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'final_pending',
+          payment_method: 'card',
+          payment_model: 'split',
+          total_cents: 6000,
+          paid_cents: 3000,
+          work_published_at: '2026-11-30T10:00:00+01:00',
+          final_payment_due_at: '2026-12-14T23:59:59.999+01:00',
+          final_payment_window_days: 14,
+          final_payment_workday_adjustment: true,
+        },
+      ],
+    }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  const info = page.getByRole('region', { name: 'Rok druge uplate' });
+  await expect(info).toContainText('30. studenoga 2026.');
+  await expect(info).toContainText('14. prosinca 2026.');
+  await expect(info).toContainText('subotu, nedjelju ili blagdan');
+  await expect(info).toContainText('Završni izvornik ostaje zaključan');
+  await expect(info).toContainText('Istek roka ne otključava');
+});
+
+test('jednokratna narudžba ne prikazuje rok druge uplate', async ({ page }) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          payment_method: 'card',
+          payment_model: 'full',
+          paid_cents: 0,
+        },
+      ],
+    }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await expect(page.getByRole('region', { name: 'Rok druge uplate' })).toHaveCount(0);
+});
+
+test('administrator u korisničkom prikazu ne pokreće naplatu gostujuće narudžbe drugog vlasnika', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { admin: true, stripe: true });
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          user_id: 'b2600000-0000-4000-8000-000000000001',
+          status: 'deposit_pending',
+          payment_method: 'card',
+          paid_cents: 0,
+        },
+      ],
+    }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await expect(
+    page.getByRole('heading', { name: 'Plaćanje iz drugog računa nije dostupno' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Plati putem Stripea' })).toHaveCount(0);
+  await expect(
+    page.getByRole('link', { name: 'Otvori narudžbu u administraciji' }),
+  ).toHaveAttribute('href', `/admin/narudzbe/${fixtureOrders[0].id}`);
+});
+
+test('poslovna pogreška naplate ima jasnu poruku umjesto generičke integracijske pogreške', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        { ...fixtureOrders[0], status: 'deposit_pending', payment_method: 'card', paid_cents: 0 },
+      ],
+    }),
+  );
+  const message = 'Narudžba nije povezana s računom iz kojeg pokušavate platiti.';
+  await page.route('**/functions/v1/checkout', (r) =>
+    r.fulfill({ status: 403, json: { code: 'checkout_not_owner', error: message } }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await page.getByRole('button', { name: 'Plati putem Stripea', exact: true }).click();
+  await expect(page.getByText(message, { exact: true })).toBeVisible();
+});
+
+test('administrator izričito usvaja trošak na svojoj staroj neplaćenoj narudžbi', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { admin: true, stripe: true });
+  let adopted = false;
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          payment_method: 'card',
+          payment_model: 'full',
+          paid_cents: 0,
+          total_cents: adopted ? 3071 : 3000,
+          base_total_cents: adopted ? 3000 : null,
+          processing_fee_cents: adopted ? 71 : 0,
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/rpc/preview_payment_processing', (r) =>
+    r.fulfill({
+      json: {
+        base: 3000,
+        fee: 71,
+        total: 3071,
+        installments: [{ base: 3000, fee: 71, total: 3071 }],
+      },
+    }),
+  );
+  let payload: any;
+  await page.route('**/functions/v1/checkout', (r) => {
+    payload = r.request().postDataJSON();
+    adopted = true;
+    return r.fulfill({ json: { ok: true, repriced: true, total: 3071 } });
+  });
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await page.getByRole('button', { name: 'Primijeni aktualni trošak obrade', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Promijeniti obračun ove neplaćene narudžbe?' });
+  await expect(dialog.locator('.processing-cost')).toContainText('30,71');
+  await dialog.getByRole('button', { name: 'Potvrdi novi obračun', exact: true }).click();
+  await expect.poll(() => payload?.action).toBe('refresh_legacy_processing');
+  expect(payload.expected_total).toBe(3071);
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Primijeni aktualni trošak obrade', exact: true }),
+  ).toHaveCount(0);
+});
