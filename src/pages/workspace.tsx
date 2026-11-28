@@ -1,3 +1,4 @@
+import { ProcessingCost, type ProcessingPlan } from '../components/processing-cost';
 import { BirthdayFields } from '../components/birthday-fields';
 import { validBirthday } from '../lib/birthday';
 import { serviceReference } from '../lib/service-links';
@@ -25,7 +26,7 @@ import { PageNote } from '../components/brand';
 import { PaymentMethods } from '../components/payment-methods';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowRight,
@@ -695,6 +696,20 @@ export function OrderDetailPage({ admin = false }: { admin?: boolean }) {
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [confirm, setConfirm] = useState<OrderStatus | null>(null);
   const order = q.data?.[0];
+  const quoteCost = useQuery({
+    queryKey: ['quote-processing', quotes.data?.[0]?.id, model],
+    enabled: !admin && order?.status === 'quote_sent' && !!quotes.data?.[0],
+    retry: false,
+    queryFn: async () => {
+      const result = await requireDb().rpc('quote_payment_pricing', {
+        p_quote: quotes.data![0].id,
+        p_model: model,
+      });
+      if (result.error && ['PGRST202', '42883'].includes(result.error.code)) return null;
+      if (result.error) throw result.error;
+      return result.data as ProcessingPlan;
+    },
+  });
   useEffect(() => {
     if (admin || !order || ['completed', 'cancelled'].includes(order.status)) return;
     const timer = setInterval(() => {
@@ -747,8 +762,22 @@ export function OrderDetailPage({ admin = false }: { admin?: boolean }) {
                 ))}
               </ul>
               <p>
-                Iznosi stavki su prije popusta. Dogovoreni ukupni iznos uključuje odobreni popust.
+                Iznosi stavki su prije popusta. Konačni iznos uključuje odobreni popust i prikazani
+                trošak obrade plaćanja.
               </p>
+            </section>
+          )}
+          {order.base_total_cents != null && order.total_cents != null && (
+            <section className="panel">
+              <h2>Dogovoreni iznos i troškovi</h2>
+              <ProcessingCost
+                plan={{
+                  base: order.base_total_cents,
+                  fee: order.processing_fee_cents ?? 0,
+                  total: order.total_cents,
+                  installments: [],
+                }}
+              />
             </section>
           )}
           <div className="stat-grid">
@@ -840,8 +869,18 @@ export function OrderDetailPage({ admin = false }: { admin?: boolean }) {
                           )}
                         </select>
                       </label>
+                      {quoteCost.data && <ProcessingCost plan={quoteCost.data} />}
+                      {quoteCost.isError && (
+                        <p role="alert">
+                          Izračun konačne cijene nije dostupan. Osvježite stranicu prije
+                          prihvaćanja.
+                        </p>
+                      )}
                       <div className="actions">
                         <Button
+                          disabled={
+                            quoteCost.isPending || quoteCost.isFetching || quoteCost.isError
+                          }
                           onClick={() =>
                             void action(async () => {
                               await rpc('accept_quote', { p_quote: quote.id, p_model: model });
@@ -947,7 +986,7 @@ function QuoteForm({ orderId, done }: { orderId: string; done: () => void }) {
         <textarea name="description" required minLength={10} maxLength={10000} />
       </label>
       <label>
-        Konačna cijena (€)
+        Vrijednost usluge prije troška obrade (€)
         <EuroInput name="price" required />
       </label>
       <label>
@@ -1292,6 +1331,8 @@ export function PaymentsPage({ admin = false }: { admin?: boolean }) {
         [
           'ID',
           'Narudžba',
+          'Vrijednost usluge (EUR)',
+          'Trošak obrade kupcu (EUR)',
           'Bruto (EUR)',
           'Refundirano (EUR)',
           'Naknada (EUR)',
@@ -1302,6 +1343,8 @@ export function PaymentsPage({ admin = false }: { admin?: boolean }) {
         ...rows.map((p) => [
           p.id,
           p.order_id,
+          centsToEuroInput(p.base_amount_cents ?? p.amount_cents),
+          centsToEuroInput(p.processing_fee_cents ?? 0),
           centsToEuroInput(p.amount_cents),
           centsToEuroInput(p.refunded_cents),
           centsToEuroInput(p.fee_cents),
@@ -1440,9 +1483,11 @@ export function PaymentsPage({ admin = false }: { admin?: boolean }) {
                 <thead>
                   <tr>
                     <th>Narudžba</th>
-                    <th>Bruto</th>
+                    <th>Vrijednost usluge</th>
+                    <th>Trošak obrade kupcu</th>
+                    <th>Ukupno naplaćeno</th>
                     <th>Povrat</th>
-                    <th>Naknada</th>
+                    <th>Stvarna naknada pružatelja</th>
                     <th>Neto nakon naknade i povrata</th>
                     <th>Status</th>
                     <th>Datum</th>
@@ -1456,6 +1501,8 @@ export function PaymentsPage({ admin = false }: { admin?: boolean }) {
                           {p.order_id.slice(0, 8)} · {p.provider}
                         </Link>
                       </td>
+                      <td>{money(p.base_amount_cents ?? p.amount_cents)}</td>
+                      <td>{money(p.processing_fee_cents ?? 0)}</td>
                       <td>{money(p.amount_cents)}</td>
                       <td>{money(p.refunded_cents)}</td>
                       <td>{p.fee_cents === null ? 'Nije dostupna' : money(p.fee_cents)}</td>

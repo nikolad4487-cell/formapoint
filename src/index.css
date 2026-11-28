@@ -2613,3 +2613,20 @@ input[type='file'] {
     grid-template-columns: 1fr;
   }
 }
+.processing-cost {
+  margin-block: 16px;
+  min-width: 0;
+}
+.processing-cost dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+}
+.processing-cost dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.processing-settings form {
+  margin-bottom: 24px;
+}

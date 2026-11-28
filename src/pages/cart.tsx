@@ -1,3 +1,4 @@
+import { ProcessingCost, type ProcessingPlan } from '../components/processing-cost';
 import { paymentIcon } from '../lib/payment-icons';
 import { ServicePackageChoices } from '../components/service-packages';
 import { AnnouncedPrice } from '../components/announced-price';
@@ -19,6 +20,8 @@ import { localDate, money } from '../lib/utils';
 import { installments, type CartItem } from '../lib/domain';
 
 export interface CartPrice {
+  processing_ready?: boolean;
+  processing_plans?: Record<string, ProcessingPlan>;
   subtotal: number;
   discount: number;
   payment_restriction?: string;
@@ -233,6 +236,16 @@ export function CartPage() {
     !!options.data?.[c.method] &&
     (c.model !== 'split' || !!price.data?.split);
   const total = price.data?.total;
+  const planFor = (data: CartPrice | undefined, model = chosen.model) =>
+    data?.processing_plans?.[
+      `${['bank', 'aircash'].includes(chosen.method) ? 'manual' : 'stripe'}_${model}`
+    ];
+  const paymentPlan = planFor(price.data);
+  const chargedTotal = paymentPlan?.total ?? total;
+  const dueParts =
+    paymentPlan?.installments.map((i) => i.total) ??
+    (total ? installments(total, chosen.model === 'split') : []);
+
   function field(key: keyof Draft, label: string, required = false, type = 'text') {
     return (
       <label>
@@ -273,7 +286,9 @@ export function CartPage() {
         latest.total !== price.data.total ||
         latest.discount !== price.data.discount ||
         latest.split !== price.data.split ||
-        latest.applied_price_changes
+        latest.applied_price_changes ||
+        planFor(latest)?.total !== paymentPlan?.total ||
+        latest.processing_ready !== price.data.processing_ready
       ) {
         await cache.invalidateQueries({ queryKey: ['cart'] });
         await cache.invalidateQueries({ queryKey: ['services'] });
@@ -283,23 +298,27 @@ export function CartPage() {
         );
         return;
       }
-      id = await rpc<string>('checkout_cart_order', {
-        p_request: requestId,
-        p_title: draft.title,
-        p_description: draft.description,
-        p_due: new Date(draft.due).toISOString(),
-        p_method: chosen.method,
-        p_model: chosen.model,
-        p_promo: promo || null,
-        p_details: {
-          course: draft.course,
-          school: draft.school,
-          mentor: draft.mentor,
-          student: draft.student,
-          year: draft.year,
-          place: draft.place,
+      id = await rpc<string>(
+        price.data.processing_ready ? 'checkout_cart_payment' : 'checkout_cart_order',
+        {
+          ...(price.data.processing_ready ? { p_expected_total: chargedTotal } : {}),
+          p_request: requestId,
+          p_title: draft.title,
+          p_description: draft.description,
+          p_due: new Date(draft.due).toISOString(),
+          p_method: chosen.method,
+          p_model: chosen.model,
+          p_promo: promo || null,
+          p_details: {
+            course: draft.course,
+            school: draft.school,
+            mentor: draft.mentor,
+            student: draft.student,
+            year: draft.year,
+            place: draft.place,
+          },
         },
-      });
+      );
       sessionStorage.removeItem(storageKey);
       let failed = 0;
       for (const file of files) {
@@ -592,7 +611,13 @@ export function CartPage() {
                                 : '50% prije izrade, 50% nakon izrade i prije isporuke.'}
                             </span>
                             {total != null && (
-                              <b>{money(model === 'split' ? Math.ceil(total / 2) : total)} sada</b>
+                              <b>
+                                {money(
+                                  planFor(price.data, model)?.installments[0].total ??
+                                    (model === 'split' ? Math.ceil(total / 2) : total),
+                                )}{' '}
+                                sada
+                              </b>
                             )}
                           </label>
                         ))}
@@ -766,9 +791,10 @@ export function CartPage() {
                       <dt>Popust {promo}</dt>
                       <dd>−{money(price.data.discount)}</dd>
                     </dl>
+                    {paymentPlan && <ProcessingCost plan={paymentPlan} />}
                     <div className="cart-total">
                       <strong>Ukupno</strong>
-                      <strong>{money(price.data.total)}</strong>
+                      <strong>{money(chargedTotal ?? price.data.total)}</strong>
                     </div>
                     {step === 2 && (
                       <div className="checkout-due">
@@ -777,13 +803,11 @@ export function CartPage() {
                         </p>
                         <dl>
                           <dt>Za platiti sada</dt>
-                          <dd>
-                            {money(installments(price.data.total, chosen.model === 'split')[0])}
-                          </dd>
+                          <dd>{money(dueParts[0])}</dd>
                           {chosen.model === 'split' && (
                             <>
                               <dt>Nakon izrade, prije isporuke</dt>
-                              <dd>{money(installments(price.data.total, true)[1])}</dd>
+                              <dd>{money(dueParts[1])}</dd>
                             </>
                           )}
                         </dl>

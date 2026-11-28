@@ -536,8 +536,8 @@ export function InfoPage({ kind }: { kind: string }) {
         <div className="notice">
           <LockKeyhole />
           <p>
-            Kupac plaća dogovorenu konačnu cijenu. Naknada platnog procesora ne dodaje se kao
-            zasebna naknada.
+            Konačni iznos, popusti i eventualni trošak obrade za odabrani način plaćanja prikazuju
+            se u košarici prije potvrde narudžbe.
           </p>
         </div>
       </div>

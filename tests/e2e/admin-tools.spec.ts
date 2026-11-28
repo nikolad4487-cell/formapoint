@@ -234,7 +234,9 @@ test('ponuda prima cijenu u eurima i šalje precizan iznos', async ({ page }) =>
   await page.goto('/admin/narudzbe/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
   await page.getByRole('button', { name: 'Izradi ponudu', exact: true }).click();
   await page.getByLabel('Opis i uvjeti').fill('Opseg i uvjeti nove ponude za korisnika.');
-  await page.getByLabel('Konačna cijena (€)', { exact: true }).fill('123,45');
+  await page
+    .getByLabel('Vrijednost usluge prije troška obrade (€)', { exact: true })
+    .fill('123,45');
   await page.getByLabel('Vrijedi do').fill('2027-11-20T12:00');
   await page.getByLabel('Rok isporuke').fill('2027-12-01T12:00');
   const saved = page.waitForRequest((r) => r.url().includes('/rpc/create_quote'));
@@ -251,6 +253,8 @@ test('CSV izvoz transakcija prikazuje iznose i naknade u eurima', async ({ page 
   const download = await pending;
   const csv = await readFile((await download.path())!, 'utf8');
   expect(csv).toContain('Bruto (EUR)');
+  expect(csv).toContain('Vrijednost usluge (EUR)');
+  expect(csv).toContain('Trošak obrade kupcu (EUR)');
   expect(csv).toContain('"12,51";"0,00";"0,42"');
 });
 

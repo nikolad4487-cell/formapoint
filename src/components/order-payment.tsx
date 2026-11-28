@@ -1,3 +1,4 @@
+import { ProcessingCost } from './processing-cost';
 import {
   paymentDescription,
   paymentReferenceHint,
@@ -19,11 +20,13 @@ import { ConfirmationDialog } from './ui/dialog';
 
 export function OrderPayment({ order, admin = false }: { order: Order; admin?: boolean }) {
   const site = useRows<{ stripe_enabled: boolean; maintenance: boolean }>('site_settings');
-  const installments = useRows<{ id: string; installment: number; amount_cents: number }>(
-    'payment_installments',
-    { order_id: order.id },
-    'installment',
-  );
+  const installments = useRows<{
+    id: string;
+    installment: number;
+    amount_cents: number;
+    base_amount_cents?: number | null;
+    processing_fee_cents?: number;
+  }>('payment_installments', { order_id: order.id }, 'installment');
   const items = useRows<PaymentLine>('order_items', { order_id: order.id }, 'name');
   const description = items.isSuccess ? paymentDescription(items.data || [], order.title) : '';
   const cache = useQueryClient();
@@ -199,7 +202,20 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
         </div>
       </section>
     );
-  if (admin) return null;
+  if (admin)
+    return current ? (
+      <section className="panel">
+        <h3>Pregled trenutačne uplate</h3>
+        <ProcessingCost
+          plan={{
+            base: current.base_amount_cents ?? current.amount_cents,
+            fee: current.processing_fee_cents ?? 0,
+            total: current.amount_cents,
+            installments: [],
+          }}
+        />
+      </section>
+    ) : null;
   const enabled = site.data?.[0]?.stripe_enabled && !site.data?.[0]?.maintenance;
   return (
     <div className="notice">
@@ -214,6 +230,25 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             Odabrano: {order.payment_method === 'apple_pay' ? 'Apple Pay' : 'Google Pay'}. Novčanik
             se prikazuje kada ga podržavaju uređaj i kartica; dostupno je i plaćanje karticom.
           </p>
+        )}
+        {current && (
+          <>
+            <h3>
+              {split
+                ? current.installment === 2
+                  ? 'Druga uplata · nakon izrade'
+                  : 'Prva uplata · prije izrade'
+                : 'Jednokratna uplata'}
+            </h3>
+            <ProcessingCost
+              plan={{
+                base: current.base_amount_cents ?? current.amount_cents,
+                fee: current.processing_fee_cents ?? 0,
+                total: current.amount_cents,
+                installments: [],
+              }}
+            />
+          </>
         )}
         <p>
           <strong>Opis plaćanja: </strong>

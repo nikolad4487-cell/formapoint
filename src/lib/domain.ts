@@ -68,6 +68,8 @@ export interface Order {
   description: string;
   status: OrderStatus;
   total_cents: number | null;
+  base_total_cents?: number | null;
+  processing_fee_cents?: number;
   paid_cents: number;
   payment_model: 'full' | 'split';
   payment_method?: 'card' | 'google_pay' | 'apple_pay' | 'bank' | 'aircash' | 'paypal';
@@ -120,6 +122,8 @@ export interface Payment {
   amount_cents: number;
   refunded_cents: number;
   fee_cents: number | null;
+  base_amount_cents?: number | null;
+  processing_fee_cents?: number;
   provider: string;
   status: string;
   created_at: string;

@@ -55,6 +55,7 @@ try {
         '202611280022_aircash_paypal.sql',
         '202611280023_aircash_bank_barcode.sql',
         '202611280024_registration_birthdays.sql',
+        '202611280025_payment_processing.sql',
       ].includes(file)
     )
       continue;
@@ -232,6 +233,9 @@ try {
     sql(readFileSync('public/migracije/202611280024_registration_birthdays.sql', 'utf8')),
   );
   console.log(sql(readFileSync('tests/registration-birthdays.sql', 'utf8')));
+  console.log(sql(readFileSync('public/migracije/202611280025_payment_processing.sql', 'utf8')));
+  console.log(sql(readFileSync('public/migracije/202611280025_payment_processing.sql', 'utf8')));
+  console.log(sql(readFileSync('tests/payment-processing.sql', 'utf8')));
   console.log(
     'PostgreSQL integracijske provjere su prošle. Auth i Storage sheme su minimalni testni adapteri, ne puni Supabase.',
   );

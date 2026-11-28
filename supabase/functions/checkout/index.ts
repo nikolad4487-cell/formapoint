@@ -43,6 +43,16 @@ serve(async (req) => {
       .order('name'),
   );
   const description = paymentDescription(items || [], order.title);
+  const baseAmount = payment.base_amount_cents ?? payment.amount_cents;
+  const processingFee = payment.processing_fee_cents ?? 0;
+  if (
+    !Number.isSafeInteger(baseAmount) ||
+    !Number.isSafeInteger(processingFee) ||
+    baseAmount < 1 ||
+    processingFee < 0 ||
+    baseAmount + processingFee !== payment.amount_cents
+  )
+    throw new Error('Iznos naplate ne odgovara spremljenom planu plaćanja.');
   const session = await provider.checkout.sessions.create(
     {
       mode: 'payment',
@@ -58,12 +68,24 @@ serve(async (req) => {
           quantity: 1,
           price_data: {
             currency: 'eur',
-            unit_amount: payment.amount_cents,
+            unit_amount: baseAmount,
             product_data: {
               name: Array.from(description).slice(0, 240).join(''),
             },
           },
         },
+        ...(processingFee > 0
+          ? [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: 'eur',
+                  unit_amount: processingFee,
+                  product_data: { name: 'Trošak obrade plaćanja' },
+                },
+              },
+            ]
+          : []),
       ],
       success_url: `${app}/app/narudzbe/${body.order_id}?uplata=obrada`,
       cancel_url: `${app}/app/narudzbe/${body.order_id}`,

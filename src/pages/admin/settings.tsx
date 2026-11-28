@@ -1,3 +1,4 @@
+import { ProcessingSettings } from '../../components/processing-settings';
 import { AircashBarcodeUpload } from '../../components/aircash-barcode';
 import { PaymentMethodManager } from '../../components/payment-method-manager';
 import { useState } from 'react';
@@ -352,6 +353,7 @@ export function PlatformSettings() {
               {tab === 'payments' && (
                 <div className="settings-columns">
                   <div className="payment-settings-stack">
+                    <ProcessingSettings />
                     <form
                       className="panel"
                       onSubmit={(e) => {

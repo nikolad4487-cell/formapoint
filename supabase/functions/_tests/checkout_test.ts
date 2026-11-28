@@ -7,6 +7,11 @@ Deno.test(
     let handler: (req: Request) => Promise<Response>;
     let reservations = 0;
     let checkoutMethod = 'card';
+    let charge: {
+      amount_cents: number;
+      base_amount_cents?: number;
+      processing_fee_cents?: number;
+    } = { amount_cents: 100 };
     let sessionForm: URLSearchParams | null = null;
     const orderId = '11111111-1111-4111-8111-111111111111';
     for (const [key, value] of Object.entries({
@@ -44,7 +49,7 @@ Deno.test(
         reservations++;
         return json({
           id: '22222222-2222-4222-8222-222222222222',
-          amount_cents: 100,
+          ...charge,
           installment: 1,
           provider_session_id: null,
           created_at: new Date().toISOString(),
@@ -91,6 +96,32 @@ Deno.test(
         checkoutMethod = 'card';
         reservations = 0;
       });
+
+      await t.step(
+        'Stripe odvojeno prikazuje uslugu i trošak te odbija neusklađen plan',
+        async () => {
+          const request = () =>
+            new Request('https://test.invalid/checkout', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+              body: JSON.stringify({ order_id: orderId, amount_cents: 1, processing_fee_cents: 0 }),
+            });
+          charge = { amount_cents: 3071, base_amount_cents: 3000, processing_fee_cents: 71 };
+          assert.equal((await handler(request())).status, 200);
+          assert.equal(sessionForm!.get('line_items[0][price_data][unit_amount]'), '3000');
+          assert.equal(sessionForm!.get('line_items[1][price_data][unit_amount]'), '71');
+          assert.equal(
+            sessionForm!.get('line_items[1][price_data][product_data][name]'),
+            'Trošak obrade plaćanja',
+          );
+          sessionForm = null;
+          charge = { amount_cents: 3072, base_amount_cents: 3000, processing_fee_cents: 71 };
+          assert.equal((await handler(request())).status, 400);
+          assert.equal(sessionForm, null);
+          charge = { amount_cents: 100 };
+          reservations = 0;
+        },
+      );
 
       await t.step('OPTIONS dopušta obje stvarne domene i ne pokreće naplatu', async () => {
         for (const origin of ['https://www.formapoint.online', 'https://formapoint.online']) {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { workspaceFixture, fixtureOrders } from '../fixtures/workspace';
+import { workspaceFixture, fixtureOrders, fixtureServices } from '../fixtures/workspace';
 async function details(page: Page) {
   await page.getByRole('button', { name: 'Nastavi na narudžbu' }).click();
   await page.getByLabel('Naslov / tema zadatka').fill('Uređivanje mojih dokumenata');
@@ -7,7 +7,7 @@ async function details(page: Page) {
   await page.getByLabel('Rok isporuke').fill('2035-12-20T14:00');
   await page.getByLabel('Ime i prezime mentora').fill('Test mentor');
   await page
-    .getByLabel('Detaljne upute', { exact: true })
+    .getByRole('textbox', { name: 'Detaljne upute', exact: true })
     .fill('Uredite oba dokumenta prema priloženim uputama.');
   await page.getByRole('button', { name: 'Nastavi na plaćanje' }).click();
 }
@@ -612,4 +612,304 @@ test('bankovni barkod prati prvu i drugu uplatu 50/50', async ({ page }, testInf
     testInfo.outputPath('payment-barcode-second.png'),
     Buffer.from(second!.split(',')[1], 'base64'),
   );
+});
+
+test('trošak obrade prati metodu, model i kupon bez promjene cijene artikla', async ({
+  page,
+}, testInfo) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/rpc/checkout_options', (r) =>
+    r.fulfill({
+      json: {
+        card: true,
+        bank: true,
+        aircash: true,
+        paypal: true,
+        google_pay: false,
+        apple_pay: false,
+      },
+    }),
+  );
+  await page.route('**/rest/v1/rpc/cart_pricing', (r) => {
+    const coupon = Boolean(r.request().postDataJSON().p_promo);
+    // Poslužiteljski odgovori su fiksni očekivani iznosi, bez preslikavanja formule u test.
+    const stripe_full = coupon
+      ? { base: 2700, fee: 66, total: 2766, installments: [{ base: 2700, fee: 66, total: 2766 }] }
+      : { base: 3000, fee: 71, total: 3071, installments: [{ base: 3000, fee: 71, total: 3071 }] };
+    return r.fulfill({
+      json: {
+        subtotal: 3000,
+        discount: coupon ? 300 : 0,
+        total: coupon ? 2700 : 3000,
+        split: true,
+        count: 1,
+        processing_ready: true,
+        processing_plans: {
+          stripe_full,
+          stripe_split: {
+            base: 3000,
+            fee: 96,
+            total: 3096,
+            installments: [
+              { base: 1500, fee: 48, total: 1548 },
+              { base: 1500, fee: 48, total: 1548 },
+            ],
+          },
+          manual_full: {
+            base: 3000,
+            fee: 0,
+            total: 3000,
+            installments: [{ base: 3000, fee: 0, total: 3000 }],
+          },
+          manual_split: {
+            base: 3000,
+            fee: 0,
+            total: 3000,
+            installments: [
+              { base: 1500, fee: 0, total: 1500 },
+              { base: 1500, fee: 0, total: 1500 },
+            ],
+          },
+        },
+      },
+    });
+  });
+  await page.route('**/rest/v1/cart_items?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'cost-cart-row',
+          service_id: fixtureServices[0].id,
+          quantity: 1,
+          services: { ...fixtureServices[0], price_cents: 3000 },
+        },
+      ],
+    }),
+  );
+  await page.goto('/app/kosarica');
+  await expect(page.locator('.cart-total')).toContainText('30,71');
+  await expect(page.locator('.processing-cost')).toContainText('0,71');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page
+    .locator('.processing-cost')
+    .screenshot({ path: testInfo.outputPath('processing-breakdown.png') });
+  await details(page);
+  await page.getByRole('radio', { name: /Plaćanje u 2 rate/ }).check();
+  await expect(page.locator('.cart-total')).toContainText('30,96');
+  await expect(page.locator('.checkout-due')).toContainText('15,48');
+  await page.getByRole('radio', { name: /IBAN - 2 rate/ }).check();
+  await expect(page.locator('.cart-total')).toContainText('30,00');
+  await expect(page.locator('.checkout-due')).toContainText('15,00');
+  await page.getByRole('radio', { name: /Aircash - 2 rate/ }).check();
+  await expect(page.locator('.cart-total')).toContainText('30,00');
+  await page.getByRole('radio', { name: /Plaćanje u cijelosti/ }).check();
+  await page.getByRole('radio', { name: /Kartica - jednokratno/ }).check();
+  await expect(page.locator('.cart-total')).toContainText('30,71');
+  await page.locator('.wizard-steps button').first().click();
+  await page.getByLabel('Imate kod za popust?').fill('TEST10');
+  await page.getByRole('button', { name: 'Primijeni', exact: true }).click();
+  await expect(page.locator('.processing-cost')).toContainText('27,00');
+  await expect(page.locator('.cart-total')).toContainText('27,66');
+  await details(page);
+  let payload: any;
+  await page.route('**/rest/v1/rpc/checkout_cart_payment', (r) => {
+    payload = r.request().postDataJSON();
+    return r.fulfill({ json: fixtureOrders[0].id });
+  });
+  await page.route('**/functions/v1/checkout', (r) =>
+    r.fulfill({ json: { url: 'https://checkout.stripe.com/c/pay/cs_processing_test' } }),
+  );
+  await page.route('https://checkout.stripe.com/**', (r) =>
+    r.fulfill({ body: '<h1>Test naplate</h1>', contentType: 'text/html' }),
+  );
+  await page
+    .getByRole('button', { name: 'Potvrdi i nastavi na sigurnu naplatu', exact: true })
+    .click();
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/cs_processing_test');
+  expect(payload).toMatchObject({
+    p_expected_total: 2766,
+    p_method: 'card',
+    p_model: 'full',
+    p_promo: 'TEST10',
+  });
+});
+
+test('administrator uređuje troškove i dobiva poslužiteljski pregled izračuna', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { admin: true });
+  let settings = {
+    id: true,
+    enabled: true,
+    percent_bps: 150,
+    fixed_cents: 25,
+    updated_at: '2026-11-28T00:00:00Z',
+  };
+  await page.route('**/rest/v1/payment_processing_settings?*', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('order')).toBe('updated_at.desc');
+    return r.fulfill({ json: [settings] });
+  });
+  let saved: any;
+  await page.route('**/rest/v1/rpc/save_payment_processing', (r) => {
+    saved = r.request().postDataJSON();
+    settings = {
+      ...settings,
+      enabled: saved.p_enabled,
+      percent_bps: Number(saved.p_percent) * 100,
+      fixed_cents: saved.p_fixed,
+      updated_at: '2026-11-28T01:00:00Z',
+    };
+    return r.fulfill({ json: null });
+  });
+  await page.route('**/rest/v1/rpc/preview_payment_processing', (r) =>
+    r.fulfill({
+      json: {
+        base: 3000,
+        fee: settings.enabled ? 71 : 0,
+        total: settings.enabled ? 3071 : 3000,
+        installments: [{ base: 3000, fee: 71, total: 3071 }],
+      },
+    }),
+  );
+  await page.goto('/admin/postavke');
+  await page.getByRole('button', { name: 'Uplate i pravila', exact: true }).click();
+  const section = page.locator('.processing-settings');
+  await expect(section.locator('.processing-cost')).toContainText('30,71');
+  await section.getByLabel('Automatski obračunaj trošak Stripe naplate').uncheck();
+  await section.getByLabel('Postotna naknada (%)').fill('2.50');
+  await section.getByLabel('Fiksna naknada po transakciji (€)').fill('0,30');
+  await section.getByRole('button', { name: 'Spremi troškove obrade', exact: true }).click();
+  await expect.poll(() => saved?.p_enabled).toBe(false);
+  expect(saved.p_percent).toBe('2.50');
+  expect(saved.p_fixed).toBe(30);
+  await expect(section.locator('.processing-cost')).toContainText('30,00');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('promjena troška prije potvrde traži ponovni pregled bez stvaranja narudžbe', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { stripe: true });
+  let changed = false,
+    created = 0;
+  await page.route('**/rest/v1/rpc/cart_pricing', (r) =>
+    r.fulfill({
+      json: {
+        subtotal: 3000,
+        discount: 0,
+        total: 3000,
+        split: false,
+        count: 1,
+        processing_ready: true,
+        processing_plans: {
+          stripe_full: {
+            base: 3000,
+            fee: changed ? 80 : 71,
+            total: changed ? 3080 : 3071,
+            installments: [{ base: 3000, fee: changed ? 80 : 71, total: changed ? 3080 : 3071 }],
+          },
+        },
+      },
+    }),
+  );
+  await page.route('**/rest/v1/cart_items?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'cost-cart-row',
+          service_id: fixtureServices[0].id,
+          quantity: 1,
+          services: { ...fixtureServices[0], price_cents: 3000 },
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/rpc/checkout_cart_payment', (r) => {
+    created++;
+    return r.fulfill({ json: fixtureOrders[0].id });
+  });
+  await page.goto('/app/kosarica');
+  await details(page);
+  changed = true;
+  await page
+    .getByRole('button', { name: 'Potvrdi i nastavi na sigurnu naplatu', exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      'Cijena ili uvjeti su ažurirani. Pregledajte sažetak i ponovno potvrdite narudžbu.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.locator('.cart-total')).toContainText('30,80');
+  expect(created).toBe(0);
+});
+
+test('individualna ponuda pokazuje trošak prije prihvaćanja i pri promjeni modela', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { stripe: true });
+  const quoteId = 'b2500000-0000-4000-8000-000000000025';
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'quote_sent',
+          total_cents: null,
+          paid_cents: 0,
+          payment_method: 'card',
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/quotes?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: quoteId,
+          order_id: fixtureOrders[0].id,
+          version: 1,
+          description: 'Individualni dogovor',
+          total_cents: 3000,
+          expires_at: '2035-12-01T00:00:00Z',
+          accepted_at: null,
+          rejected_at: null,
+          split_enabled: true,
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/rpc/quote_payment_pricing', (r) =>
+    r.fulfill({
+      json:
+        r.request().postDataJSON().p_model === 'split'
+          ? {
+              base: 3000,
+              fee: 96,
+              total: 3096,
+              installments: [
+                { base: 1500, fee: 48, total: 1548 },
+                { base: 1500, fee: 48, total: 1548 },
+              ],
+            }
+          : {
+              base: 3000,
+              fee: 71,
+              total: 3071,
+              installments: [{ base: 3000, fee: 71, total: 3071 }],
+            },
+    }),
+  );
+  let accepted: any;
+  await page.route('**/rest/v1/rpc/accept_quote', (r) => {
+    accepted = r.request().postDataJSON();
+    return r.fulfill({ json: null });
+  });
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await expect(page.locator('.processing-cost')).toContainText('30,71');
+  await page.getByRole('combobox', { name: 'Model plaćanja', exact: true }).selectOption('split');
+  await expect(page.locator('.processing-cost')).toContainText('30,96');
+  await page.getByRole('button', { name: 'Prihvati ponudu', exact: true }).click();
+  await expect.poll(() => accepted?.p_model).toBe('split');
+  expect(accepted.p_quote).toBe(quoteId);
 });
