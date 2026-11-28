@@ -47,6 +47,7 @@ export async function invoke<T>(name: string, body: Record<string, unknown>): Pr
             'checkout_admin_required',
             'checkout_reprice_blocked',
             'checkout_price_changed',
+            'checkout_change_blocked',
           ].includes(body.code) &&
           typeof body.error === 'string'
         )

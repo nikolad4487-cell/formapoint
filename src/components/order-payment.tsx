@@ -332,7 +332,18 @@ function ChangePaymentMethod({ order }: { order: Order }) {
             onChange={async (e) => {
               setBusy(true);
               try {
-                await rpc('choose_order_payment', { p_order: order.id, p_method: e.target.value });
+                const result = await invoke<{ ok?: boolean; method_changed?: boolean }>(
+                  'checkout',
+                  {
+                    order_id: order.id,
+                    action: 'change_payment_method',
+                    method: e.target.value,
+                  },
+                );
+                if (!result.ok || !result.method_changed)
+                  throw new Error(
+                    'Promjena načina plaćanja zahtijeva objavu najnovije funkcije checkout.',
+                  );
                 await cache.invalidateQueries();
                 setOpen(false);
               } catch (error) {

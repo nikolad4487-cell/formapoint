@@ -1058,3 +1058,56 @@ test('administrator izričito usvaja trošak na svojoj staroj neplaćenoj narud�
     page.getByRole('button', { name: 'Primijeni aktualni trošak obrade', exact: true }),
   ).toHaveCount(0);
 });
+
+test('nakon zatvaranja Stripe kartice korisnik odmah mijenja karticu u IBAN i natrag', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { stripe: true });
+  let method = 'card';
+  const actions: string[] = [];
+  await page.route('**/rest/v1/rpc/checkout_options', (r) =>
+    r.fulfill({ json: { card: true, bank: true } }),
+  );
+  await page.route('**/rest/v1/orders?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          payment_method: method,
+          payment_model: 'full',
+          paid_cents: 0,
+          base_total_cents: 3000,
+          processing_fee_cents: method === 'bank' ? 0 : 71,
+          total_cents: method === 'bank' ? 3000 : 3071,
+          bank_instructions:
+            method === 'bank' ? { recipient: 'Primatelj', iban: 'HR1210010051863000160' } : null,
+        },
+      ],
+    }),
+  );
+  await page.route('**/functions/v1/checkout', (r) => {
+    const data = r.request().postDataJSON();
+    actions.push(data.action);
+    method = data.method;
+    return r.fulfill({ json: { ok: true, method_changed: true, method } });
+  });
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  await page.getByRole('button', { name: 'Promijeni način plaćanja' }).click();
+  await page
+    .getByRole('combobox', { name: /Način plaćanja za ugovoreni model/ })
+    .selectOption('bank');
+  await expect(page.getByRole('button', { name: 'Plati putem Stripea', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText('HR1210010051863000160', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Promijeni način plaćanja' }).click();
+  await page
+    .getByRole('combobox', { name: /Način plaćanja za ugovoreni model/ })
+    .selectOption('card');
+  await expect(
+    page.getByRole('button', { name: 'Plati putem Stripea', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.processing-cost').first()).toContainText('30,71');
+  expect(actions).toEqual(['change_payment_method', 'change_payment_method']);
+});

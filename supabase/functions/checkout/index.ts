@@ -1,3 +1,4 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { paymentDescription } from '../_shared/payment-description.ts';
 import { normalizeAppUrl } from '../_shared/app-url.ts';
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
@@ -6,9 +7,6 @@ serve(async (req) => {
   const u = await user(req);
   const body = await req.json();
   if (!uuid(body.order_id)) throw new Error('Neispravna narudžba');
-  // Validate provider configuration before reserving a payment attempt.
-  const app = normalizeAppUrl(env('APP_URL'));
-  const provider = stripe();
   const db = admin();
   await checked(db.rpc('rate_limit', { k: `checkout:${u.id}`, max_hits: 20, seconds: 60 }));
   const order = await checked(
@@ -24,7 +22,72 @@ serve(async (req) => {
       },
       403,
     );
+  if (body.action === 'change_payment_method') {
+    const blocked = (error: string) => json(req, { code: 'checkout_change_blocked', error }, 409);
+    const method = body.method;
+    if (order.status !== 'deposit_pending' || order.paid_cents !== 0)
+      return blocked('Način plaćanja moguće je promijeniti samo prije prve potvrđene uplate.');
+    if (
+      !['card', 'bank', 'aircash', 'paypal', 'google_pay', 'apple_pay'].includes(method) ||
+      (order.payment_model === 'split' && !['card', 'bank', 'aircash'].includes(method))
+    )
+      return blocked('Odabrani način plaćanja nije dostupan za ugovoreni model.');
+    if (method === order.payment_method)
+      return json(req, { ok: true, method_changed: true, method });
+    if (String(order.checkout_details?.coupon_card_full) === 'true')
+      return blocked('Kupon uz ovu narudžbu vrijedi samo za jednokratno plaćanje karticom.');
+    // Preserve the caller identity: the existing locked RPC is the final authority.
+    const caller = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), {
+      global: { headers: { Authorization: req.headers.get('authorization')! } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const options = await checked(caller.rpc('checkout_options'));
+    if (!options?.[method]) return blocked('Odabrani način plaćanja trenutačno nije dostupan.');
+    const attempts = await checked(
+      db.from('payments').select('id,status,provider,provider_session_id').eq('order_id', order.id),
+    );
+    if (!attempts) throw new Error('Pokušaji naplate nisu dostupni za provjeru.');
+    if (
+      attempts.some((p: { status: string }) =>
+        ['succeeded', 'refunded', 'partially_refunded'].includes(p.status),
+      )
+    )
+      return blocked('Narudžba već ima obrađenu uplatu. Način plaćanja se ne mijenja.');
+    for (const payment of attempts.filter((p: { status: string }) => p.status === 'pending')) {
+      if (payment.provider !== 'stripe' || !payment.provider_session_id)
+        return blocked(
+          'Naplata se još priprema. Pričekajte trenutak i ponovno promijenite način plaćanja.',
+        );
+      const provider = stripe();
+      let session = await provider.checkout.sessions.retrieve(payment.provider_session_id);
+      if (session.status === 'open' && session.payment_status === 'unpaid')
+        session = await provider.checkout.sessions.expire(session.id);
+      if (session.status !== 'expired' || session.payment_status !== 'unpaid')
+        return blocked(
+          'Uplata se obrađuje ili je potvrđena. Pričekajte potvrdu prije promjene načina plaćanja.',
+        );
+      // Only Stripe-confirmed, unpayable sessions may release the database guard.
+      await checked(
+        db
+          .from('payments')
+          .update({ status: 'expired' })
+          .eq('id', payment.id)
+          .eq('status', 'pending')
+          .eq('provider_session_id', session.id),
+      );
+    }
+    const changed = await caller.rpc('choose_order_payment', {
+      p_order: order.id,
+      p_method: method,
+    });
+    if (changed.error)
+      return blocked(
+        'Narudžba ili naplata se u međuvremenu promijenila. Osvježite narudžbu i pokušajte ponovno.',
+      );
+    return json(req, { ok: true, method_changed: true, method });
+  }
   if (body.action === 'refresh_legacy_processing') {
+    const provider = stripe();
     const roles = await checked(
       db.from('user_roles').select('role').eq('user_id', u.id).eq('role', 'ADMIN'),
     );
@@ -167,6 +230,9 @@ serve(async (req) => {
     );
     return json(req, { ok: true, repriced: true, total: saved.total_cents });
   }
+  // Validate provider configuration before reserving a payment attempt.
+  const app = normalizeAppUrl(env('APP_URL'));
+  const provider = stripe();
   let payment = await checked(
     db.rpc('reserve_checkout_payment', { p_order: body.order_id, p_user: u.id }),
   );

@@ -46,3 +46,9 @@ Stare narudžbe inače čuvaju izvornu cijenu. Za posebnu, izričito potvrđenu 
 Postupak odbija djelomično plaćene, refundirane i već obrađene narudžbe. Otvorenu staru Stripe sesiju mora najprije zatvoriti i provjeriti da nije plaćena. Tek zatim jednom transakcijom ažurira osnovicu, dodatak, ukupnu cijenu i pripadajuće rate, uz audit zapis. Ako drugi zahtjev u međuvremenu rezervira naplatu, baza odbija promjenu. Ponovljeni poziv ne dodaje naknadu dvaput.
 
 Ova opcija koristi postojeću shemu 025 i novu objavu `checkout` funkcije, bez promjene cijena drugih narudžbi. Ne treba čekati 026 za samo usvajanje provizije; 026 je potrebna za novi kalendarski izračun roka druge uplate. Primjer za izričito odabranu staru probu: osnovica 30,00 €, obrada 0,71 €, ukupno 30,71 €.
+
+### Promjena načina plaćanja nakon otvaranja Stripea
+
+Zatvaranje Stripe kartice u pregledniku samo po sebi ne zatvara sesiju naplate na Stripeu. Pri odabiru drugog načina plaćanja aplikacija sada poziva `checkout` s radnjom `change_payment_method`: provjerava vlasnika, model, kupon i dostupnost metode, zatvara otvorene neplaćene Stripe sesije te tek zatim poziva postojeći zaključani `choose_order_payment` kao prijavljeni korisnik. Ne stvara novu naplatu i ne zahtijeva čekanje webhooka za istek. Plaćene sesije i uplate u obradi blokiraju promjenu. Nepovezani pokušaji naplate ne poništavaju se naslijepo. Prelazak na IBAN/Aircash uklanja trošak obrade u skladu sa spremljenom politikom narudžbe; povratak na karticu ponovno izračunava trošak bez udvostručavanja.
+
+Za aktivaciju ovog ispravka potrebno je povući najnoviji kod i pokrenuti `npm run deploy:stripe`. Nova SQL migracija za samu promjenu načina plaćanja nije potrebna.
