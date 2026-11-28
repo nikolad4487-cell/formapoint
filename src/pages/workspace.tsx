@@ -1,3 +1,5 @@
+import { BirthdayFields } from '../components/birthday-fields';
+import { validBirthday } from '../lib/birthday';
 import { serviceReference } from '../lib/service-links';
 import { saveCatalogService, catalogError } from '../lib/catalog-editor';
 import { useSiteSettings, usePublishedPage } from '../hooks/use-site-settings';
@@ -1540,6 +1542,7 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
     marketing_consent: boolean;
     birthday_day?: number | null;
     birthday_month?: number | null;
+    birthday_year?: number | null;
   }>('profiles', { id: session!.user.id });
   const cache = useQueryClient();
   return (
@@ -1555,11 +1558,29 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
               const f = new FormData(e.currentTarget);
               await action(async () => {
                 const day = Number(f.get('birthday_day')),
-                  month = Number(f.get('birthday_month'));
-                if ((day || month) && (!day || !month || new Date(2000, month, 0).getDate() < day))
+                  month = Number(f.get('birthday_month')),
+                  year = Number(f.get('birthday_year'));
+                const hasYear = Boolean(q.data?.[0] && 'birthday_year' in q.data[0]);
+                const unchangedLegacyBirthday =
+                  !q.data?.[0]?.birthday_year &&
+                  !year &&
+                  day === (q.data?.[0]?.birthday_day || 0) &&
+                  month === (q.data?.[0]?.birthday_month || 0);
+                if (
+                  hasYear &&
+                  !unchangedLegacyBirthday &&
+                  (day || month || year) &&
+                  !validBirthday(day, month, year)
+                )
                   throw new Error(
-                    'Odaberite valjan dan i mjesec rođenja ili ostavite oba polja prazna.',
+                    'Unesite valjan dan, mjesec i godinu rođenja. Datum ne smije biti u budućnosti.',
                   );
+                if (
+                  !hasYear &&
+                  (day || month) &&
+                  (!day || !month || new Date(2000, month, 0).getDate() < day)
+                )
+                  throw new Error('Odaberite valjan dan i mjesec rođenja.');
                 const { error } = await requireDb()
                   .from('profiles')
                   .update({
@@ -1567,6 +1588,7 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
                     last_name: String(f.get('last')).trim(),
                     phone: String(f.get('phone')).trim() || null,
                     marketing_consent: f.get('marketing') === 'on',
+                    ...(hasYear ? { birthday_year: year || null } : {}),
                     ...(q.data?.[0] && 'birthday_day' in q.data[0]
                       ? {
                           birthday_day: f.get('birthday_day')
@@ -1600,49 +1622,22 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
             </label>
             {'birthday_day' in q.data[0] && (
               <fieldset>
-                <legend>Rođendan (neobvezno)</legend>
+                <legend>Datum rođenja</legend>
                 <p>
-                  Unesite dan i mjesec za osobni rođendanski poklon. Godina rođenja nije potrebna.
-                  Za slanje uključite novosti i ponude.
+                  Unesite dan, mjesec i godinu za osobni rođendanski poklon s navršenim godinama. Za
+                  slanje uključite newsletter, promocije i popuste.
                 </p>
-                <div className="form-row">
-                  <label>
-                    Dan rođenja
-                    <select name="birthday_day" defaultValue={q.data[0].birthday_day || ''}>
-                      <option value="">Bez dana</option>
-                      {Array.from({ length: 31 }, (_, i) => (
-                        <option key={i + 1} value={i + 1}>
-                          {i + 1}.
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Mjesec rođenja
-                    <select name="birthday_month" defaultValue={q.data[0].birthday_month || ''}>
-                      <option value="">Bez mjeseca</option>
-                      {[
-                        'Siječanj',
-                        'Veljača',
-                        'Ožujak',
-                        'Travanj',
-                        'Svibanj',
-                        'Lipanj',
-                        'Srpanj',
-                        'Kolovoz',
-                        'Rujan',
-                        'Listopad',
-                        'Studeni',
-                        'Prosinac',
-                      ].map((month, i) => (
-                        <option key={month} value={i + 1}>
-                          {month}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <small>Za uklanjanje rođendana ostavite oba polja prazna.</small>
+                <BirthdayFields
+                  day={q.data[0].birthday_day}
+                  month={q.data[0].birthday_month}
+                  year={q.data[0].birthday_year}
+                />
+                {!('birthday_year' in q.data[0]) && (
+                  <small>
+                    Za spremanje godine rođenja administrator treba primijeniti nadogradnju 024.
+                  </small>
+                )}
+                <small>Za uklanjanje datuma ostavite sva tri polja prazna.</small>
               </fieldset>
             )}
             <label className="checkbox">
@@ -1651,7 +1646,7 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
                 type="checkbox"
                 defaultChecked={q.data[0].marketing_consent}
               />
-              Želim novosti i ponude.
+              Želim primati newsletter, promocije i popuste.
             </label>
             <Button>Spremi profil</Button>
           </form>

@@ -8,9 +8,9 @@ export const promotionThemes = {
   },
   birthday: {
     label: 'Rođendan',
-    subject: 'Sretan rođendan, {ime}! Tvoj FormaPoint poklon',
+    subject: '{rodendan}, {ime}! Tvoj FormaPoint poklon',
     message:
-      'Sretan rođendan, {ime}!\nPoklanjamo ti {popust} popusta uz osobni kod {kod}.\nKod vrijedi od {od} do {do}. Želimo ti lijep dan i puno uspjeha!',
+      '{rodendan}, {ime}!\nPoklanjamo ti {popust} popusta uz osobni kod {kod}.\nKod vrijedi od {od} do {do}. Želimo ti lijep dan i puno uspjeha!',
     image: '/promotions/birthday.jpg',
   },
   easter: {
@@ -40,6 +40,12 @@ export interface PromotionEmail {
   message: string;
   image_url: string;
   occasion: string;
+  birthday_age?: number | null;
+}
+export function birthdayGreeting(job: PromotionEmail) {
+  return Number.isInteger(job.birthday_age) && job.birthday_age! >= 0 && job.birthday_age! <= 150
+    ? `Sretan ${job.birthday_age}. rođendan`
+    : 'Sretan rođendan';
 }
 export function promotionText(value: string, job: PromotionEmail) {
   const date = (s: string) =>
@@ -50,6 +56,8 @@ export function promotionText(value: string, job: PromotionEmail) {
     }).format(new Date(s));
   const vars: Record<string, string> = {
     ime: job.recipient_name,
+    rodendan: birthdayGreeting(job),
+    godine: Number.isInteger(job.birthday_age) ? String(job.birthday_age) : '',
     kod: job.code,
     popust:
       job.kind === 'percent'
@@ -60,7 +68,9 @@ export function promotionText(value: string, job: PromotionEmail) {
     od: date(job.starts_at),
     do: date(job.expires_at),
   };
-  return value.replace(/\{(ime|kod|popust|od|do)\}/g, (_, key) => vars[key]);
+  const template =
+    job.occasion === 'birthday' ? value.replace(/sretan rođendan/gi, '{rodendan}') : value;
+  return template.replace(/\{(ime|kod|popust|od|do|rodendan|godine)\}/g, (_, key) => vars[key]);
 }
 const escape = (s: string) =>
   s
@@ -75,7 +85,10 @@ export function promotionEmail(job: PromotionEmail, app: string, unsubscribe: st
     throw new Error('InvalidPromotionImage');
   const message = promotionText(job.message, job),
     subject = promotionText(job.subject, job).replace(/[\r\n]/g, ' ');
-  const label = promotionThemes[job.occasion as PromotionOccasion]?.label || 'Posebna promocija';
+  const label =
+    job.occasion === 'birthday'
+      ? birthdayGreeting(job)
+      : promotionThemes[job.occasion as PromotionOccasion]?.label || 'Posebna promocija';
   return {
     subject,
     text: `${message}\n\nKod: ${job.code}\nKod vrijedi samo za vaš račun, jednokratno. Unesite ga u košarici.\n${app}/usluge\nOdjava s promotivnih poruka: ${unsubscribe}`,

@@ -1,3 +1,5 @@
+import { validBirthday } from '../lib/birthday';
+import { BirthdayFields } from '../components/birthday-fields';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   readCartSelection,
@@ -38,6 +40,9 @@ export function AuthPage({
 }: {
   mode?: 'login' | 'register' | 'forgot' | 'reset' | 'confirm';
 }) {
+  const [birthdayError, setBirthdayError] = useState('');
+  const [needsUpgrade, setNeedsUpgrade] = useState(false);
+  const [birthday, setBirthday] = useState({ day: 0, month: 0, year: 0 });
   const [show, setShow] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -97,7 +102,7 @@ export function AuthPage({
       last: '',
       phone: '',
       terms: false,
-      marketing: false,
+      marketing: true,
     },
   });
   const title = {
@@ -110,6 +115,7 @@ export function AuthPage({
   async function submit(v: Fields) {
     setError('');
     setNotice('');
+    setBirthdayError('');
     if (mode !== 'reset' && !z.email().safeParse(v.email).success) {
       fieldError('email', { message: 'Unesite ispravnu e-mail adresu.' });
       return;
@@ -128,7 +134,21 @@ export function AuthPage({
       setError('Unesite ime i prezime te prihvatite uvjete korištenja.');
       return;
     }
+    if (registerMode && !validBirthday(birthday.day, birthday.month, birthday.year)) {
+      setBirthdayError(
+        'Unesite valjan datum rođenja: dan, mjesec i godinu. Datum ne smije biti u budućnosti.',
+      );
+      return;
+    }
     try {
+      if (registerMode) {
+        const ready = await requireDb().rpc('registration_profile_ready');
+        if (ready.error || ready.data !== true) {
+          setNeedsUpgrade(true);
+          setError('Registracija čeka nadogradnju 024 za spremanje datuma rođenja.');
+          return;
+        }
+      }
       const auth = requireDb().auth;
       if (mode === 'login') {
         const { error } = await auth.signInWithPassword({ email: v.email, password: v.password });
@@ -141,6 +161,9 @@ export function AuthPage({
           last_name: v.last.trim(),
           phone: v.phone.trim() || null,
           marketing_consent: v.marketing,
+          birthday_day: birthday.day,
+          birthday_month: birthday.month,
+          birthday_year: birthday.year,
           terms_accepted_at: new Date().toISOString(),
         };
         const current = await auth.getSession();
@@ -155,11 +178,6 @@ export function AuthPage({
           if (updated.error) throw updated.error;
           const signed = await auth.signInWithPassword({ email: v.email, password: v.password });
           if (signed.error) throw signed.error;
-          const profile = await requireDb()
-            .from('profiles')
-            .update(metadata)
-            .eq('id', current.data.session.user.id);
-          if (profile.error) throw profile.error;
         } else {
           const { data, error } = await auth.signUp({
             email: v.email,
@@ -329,6 +347,23 @@ export function AuthPage({
             )}
             {registerMode && (
               <>
+                <fieldset
+                  onChange={(e) => {
+                    const element = e.target as unknown as HTMLInputElement | HTMLSelectElement;
+                    const key = element.name.replace('birthday_', '') as 'day' | 'month' | 'year';
+                    if (['day', 'month', 'year'].includes(key))
+                      setBirthday((previous) => ({ ...previous, [key]: Number(element.value) }));
+                  }}
+                >
+                  <legend>Datum rođenja (obavezno)</legend>
+                  <BirthdayFields />
+                  <small>Datum koristimo za osobni rođendanski popust. Nije javno vidljiv.</small>
+                  {birthdayError && (
+                    <p className="field-error" role="alert">
+                      {birthdayError}
+                    </p>
+                  )}
+                </fieldset>
                 <label>
                   Telefon (neobvezno)
                   <input type="tel" autoComplete="tel" {...register('phone')} />
@@ -342,7 +377,10 @@ export function AuthPage({
                 </label>
                 <label className="checkbox">
                   <input type="checkbox" {...register('marketing')} />
-                  <span>Želim primati novosti i ponude (neobvezno).</span>
+                  <span>
+                    Želim primati newsletter, promocije i popuste. Opciju mogu isključiti sada ili
+                    kasnije u postavkama profila.
+                  </span>
                 </label>
               </>
             )}
@@ -355,6 +393,15 @@ export function AuthPage({
               <p className="field-error" role="alert">
                 {error}
               </p>
+            )}
+            {needsUpgrade && (
+              <a
+                href="/migracije/202611280024_registration_birthdays.sql"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Otvori SQL nadogradnju 024
+              </a>
             )}
             {cartFailure && (
               <Button

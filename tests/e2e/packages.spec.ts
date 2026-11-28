@@ -275,6 +275,9 @@ for (const mode of ['login', 'register'] as const) {
       await page.getByLabel('Ime', { exact: true }).fill('Test');
       await page.getByLabel('Prezime', { exact: true }).fill('Korisnik');
       await page.getByLabel('Potvrda lozinke', { exact: true }).fill('Abcd1234');
+      await page.getByLabel('Dan rođenja', { exact: true }).selectOption('15');
+      await page.getByLabel('Mjesec rođenja', { exact: true }).selectOption('6');
+      await page.getByLabel('Godina rođenja', { exact: true }).fill('2000');
       await page.locator('input[name=terms]').check();
     }
     await page.getByLabel('E-mail adresa', { exact: true }).fill('test@example.invalid');

@@ -68,6 +68,7 @@ test('prigodna promocija personalizira pregled i šalje odabranom korisniku s au
   await expect(preview.getByText('USKRS-PRIMJER', { exact: true })).toBeVisible();
   await expect(preview.locator('body')).toContainText('15 %');
   await page.screenshot({ path: `/tmp/formapoint-promotions-${testInfo.project.name}.png` });
+  await dialog.locator('summary').click();
   await dialog.getByRole('button', { name: 'Izradi kodove i pošalji e-mail', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(body).toMatchObject({
@@ -264,7 +265,7 @@ test('rođendani imaju godišnje pravilo bez zajedničkih datuma i odabira prima
   ).toBeVisible();
 });
 
-test('korisnik sprema i uklanja dan i mjesec rođenja u profilu', async ({ page }) => {
+test('korisnik sprema i uklanja puni datum rođenja u profilu', async ({ page }) => {
   await workspaceFixture(page);
   let profile = {
     id: fixtureUser,
@@ -274,6 +275,7 @@ test('korisnik sprema i uklanja dan i mjesec rođenja u profilu', async ({ page 
     marketing_consent: false,
     birthday_day: null as number | null,
     birthday_month: null as number | null,
+    birthday_year: null as number | null,
   };
   await page.route('**/rest/v1/profiles**', async (route) => {
     if (route.request().method() === 'PATCH')
@@ -283,15 +285,51 @@ test('korisnik sprema i uklanja dan i mjesec rođenja u profilu', async ({ page 
   await page.goto('/app/profil');
   await page.getByLabel('Dan rođenja').selectOption('29');
   await page.getByLabel('Mjesec rođenja').selectOption('2');
+  await page.getByLabel('Godina rođenja').fill('2000');
   await page.getByRole('button', { name: 'Spremi profil', exact: true }).click();
   await expect.poll(() => profile.birthday_day).toBe(29);
   expect(profile.birthday_month).toBe(2);
+  expect(profile.birthday_year).toBe(2000);
   expect(profile.marketing_consent).toBe(false);
   await page.reload();
   await expect(page.getByLabel('Dan rođenja')).toHaveValue('29');
   await page.getByLabel('Dan rođenja').selectOption('');
   await page.getByLabel('Mjesec rođenja').selectOption('');
+  await page.getByLabel('Godina rođenja').fill('');
   await page.getByRole('button', { name: 'Spremi profil', exact: true }).click();
   await expect.poll(() => profile.birthday_day).toBeNull();
   expect(profile.birthday_month).toBeNull();
+});
+
+test('odjava newslettera u profilu radi i starom korisniku bez godine rođenja', async ({
+  page,
+}) => {
+  await workspaceFixture(page);
+  let profile = {
+    id: fixtureUser,
+    first_name: 'Ana',
+    last_name: 'Test',
+    phone: '',
+    marketing_consent: true,
+    birthday_day: 15,
+    birthday_month: 6,
+    birthday_year: null,
+  };
+  await page.route('**/rest/v1/profiles**', async (route) => {
+    if (route.request().method() === 'PATCH')
+      profile = { ...profile, ...route.request().postDataJSON() };
+    await route.fulfill({ json: [profile] });
+  });
+  await page.goto('/app/profil');
+  await page
+    .getByRole('checkbox', { name: 'Želim primati newsletter, promocije i popuste.' })
+    .uncheck();
+  await page.getByRole('button', { name: 'Spremi profil', exact: true }).click();
+  await expect.poll(() => profile.marketing_consent).toBe(false);
+  expect(profile.birthday_year).toBeNull();
+  expect(profile.birthday_day).toBe(15);
+  await page.reload();
+  await expect(
+    page.getByRole('checkbox', { name: 'Želim primati newsletter, promocije i popuste.' }),
+  ).not.toBeChecked();
 });

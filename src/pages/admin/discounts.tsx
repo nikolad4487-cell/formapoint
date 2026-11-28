@@ -319,6 +319,8 @@ export function DiscountsAdmin() {
       >
         <p>
           Kuponi koji su već korišteni čuvaju se uz narudžbe. Njih deaktivirajte umjesto brisanja.
+          Kod zakazane promocije potreban je za slanje: njegovo brisanje prekida slanje te osobne
+          ponude.
         </p>
         <Button
           variant="destructive"

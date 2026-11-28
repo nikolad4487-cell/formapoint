@@ -8,7 +8,7 @@ Svaki odabrani korisnik dobiva zaseban nasumični kod vezan uz njegov račun, s 
 
 U **Popusti i kuponi → Postavke rođendanske promocije** postavite naziv, popust, poruku, sliku i broj dana valjanosti (zadano 30). Uključite godišnje rođendanske poruke. Isti obrazac dobiva se izborom prigode **Rođendan** u novoj promociji. Nema zajedničkih datuma od/do niti ručnog popisa slavljenika. Ponovno spremanje uređuje jedno postojeće pravilo, ne stvara drugo.
 
-Korisnik u **Moj profil** neobvezno upisuje dan i mjesec rođenja; godina se ne prikuplja. Polja može naknadno urediti ili oba isprazniti. Za promotivni e-mail mora zasebno uključiti novosti i ponude, uz potvrđenu adresu. Postavljanje rođendana ne uključuje privolu.
+Nakon nadogradnje 024 novi korisnici pri registraciji obavezno unose dan, mjesec i godinu rođenja. Obrazac i baza odbijaju nepostojeće i buduće datume. Kupnja kao gost i dalje ne traži datum; pretvaranje gosta u registrirani račun traži ga uz očuvanje korisničkog identifikatora i narudžbi. Postojećim profilima ne upisuje se izmišljena godina. U **Moj profil** mogu dopuniti ili ukloniti datum. Newsletter, promocije i popusti pri novoj registraciji unaprijed su označeni, uz jasnu mogućnost isključivanja odmah ili kasnije u profilu. Postojeće odjave ne mijenjaju se. Promjena datuma i naknadna prijava ne uključuju ponovno prethodno isključeni newsletter. Potvrđena adresa i ostale provjere prije slanja ostaju na snazi.
 
 Postojeći worker svake minute provjerava današnji datum u Hrvatskoj. Na korisnikov rođendan stvara poseban jednokratni kod, vezan uz taj račun, i šalje personalizirani e-mail. Kod vrijedi od početka tog rođendanskog dana do početka dana nakon zadanog broja kalendarskih dana u zoni Europe/Zagreb. Za 29. veljače koristi se 28. veljače u neprijestupnim godinama. Kod se ne izrađuje unaprijed svim korisnicima.
 
@@ -55,7 +55,7 @@ Svaka poruka sadrži odjavu koja koristi postojeće newsletter postavke. Ne uklj
 
 Pripremljene su tri ilustracije u plavo-ljubičastom identitetu FormaPointa. Možete učitati vlastiti PNG/JPG/WebP do 2 MB; preglednik ga ponovno pretvara u PNG prije spremanja u javni bucket `promotion-images`. SVG i HTML datoteke nisu dopušteni. Za zadane slike poslužitelj koristi javni `APP_URL`, pa mail ne ovisi o privatnoj Codespaces adresi.
 
-U naslovu i poruci podržane su oznake `{ime}`, `{kod}`, `{popust}`, `{od}` i `{do}`. Ime dolazi iz korisničkog profila, iznos se formatira u eurima ili postocima, a datumi se prikazuju u vremenu Europe/Zagreb. Tekst se HTML-escapira; korisnički HTML ne izvršava se.
+U naslovu i poruci podržane su oznake `{ime}`, `{kod}`, `{popust}`, `{od}`, `{do}`, `{rodendan}` i `{godine}`. Za rođendane se navršena dob snima uz godišnju isporuku, npr. `{rodendan}` postaje „Sretan 18. rođendan”. Postojeći tekst „Sretan rođendan” također dobiva broj godina kada je poznat. Zaglavlje rođendanskog e-maila uvijek prikazuje čestitku. Za stare profile bez godine čestitka ostaje „Sretan rođendan”, bez nagađanja dobi. Administrativni pregled prikazuje ogledni 18. rođendan. Ime dolazi iz korisničkog profila, iznos se formatira u eurima ili postocima, a datumi se prikazuju u vremenu Europe/Zagreb. Tekst se HTML-escapira; korisnički HTML ne izvršava se.
 
 ## Evidencija, ponovni pokušaji i ograničenja
 
@@ -66,3 +66,11 @@ Kreiranje koristi stabilni identifikator zahtjeva i otisak sadržaja: mrežni po
 Jedna kampanja podržava najviše 1000 primatelja. Slanje buduće kampanje ne troši pokušaje isporuke niti pokreće prozor ponovnog slanja prije početnog datuma. Predlošci nisu sami po sebi kampanje i nikakav e-mail ne šalje se učitavanjem stranice ili primjenom SQL-a.
 
 Provjere baze testiraju osobno vlasništvo, 30-dnevni rok, buduće datume, idempotenciju, privole i rezervacije isporuka. Edge testovi zamjenjuju Resend lokalnim adapterom; Playwright provjerava pregled i kreiranje na računalu i mobitelu. Automatizirani testovi ne šalju stvarne poruke.
+
+## Nadogradnja 024 — puni datum i broj rođendana
+
+1. U Supabase SQL Editoru pokrenuti cijelu [nadogradnju 024](../public/migracije/202611280024_registration_birthdays.sql), nakon 023. Može se ponoviti; ne briše i ne mijenja postojeće promocije, kodove, newsletter odjave ili datume slanja. Starim profilima godina ostaje prazna.
+2. U Codespaces pokrenuti `git pull --ff-only`, zatim `npm run deploy:promotions`. Objavljuju se `promotions` i `notify`, koji dijele novi predložak. Ne trebaju novi ključevi. Ako CLI traži prijavu, pokrenuti `npx supabase login`.
+3. Prikaz registracije i profila preuzima automatska Vercel objava. Novi obrazac provjerava spremnost 024 prije stvaranja računa; bez nje prikazuje poveznicu na SQL umjesto gubitka podataka o rođenju. Pokrenuti SQL odmah pri objavi novog prikaza.
+
+Kodovi budućih promocija stvarni su kodovi potrebni za zakazano slanje, čak i ako još nisu aktivni. Ne brisati ih kao probne: brisanje ostavlja evidenciju isporuke bez važećeg koda i zaustavlja slanje. Dijalog brisanja to izričito navodi. Testne promocije razlikovati nazivom i primateljima.

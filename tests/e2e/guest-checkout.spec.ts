@@ -62,6 +62,12 @@ test('registracija prihvaća 8 znakova i odmah otvara aplikaciju bez potvrde e-m
   let submissions = 0;
   await page.route('**/auth/v1/signup', async (route) => {
     expect(route.request().postDataJSON().password).toBe('Abcd1234');
+    expect(route.request().postDataJSON().data).toMatchObject({
+      birthday_day: 29,
+      birthday_month: 2,
+      birthday_year: 2000,
+      marketing_consent: true,
+    });
     submissions++;
     await route.fulfill({ json: session(false) });
   });
@@ -71,6 +77,9 @@ test('registracija prihvaća 8 znakova i odmah otvara aplikaciju bez potvrde e-m
   await page.getByLabel('E-mail adresa', { exact: true }).fill('ana@example.invalid');
   await page.locator('input[name=password]').fill('Abcd123');
   await page.getByLabel('Potvrda lozinke', { exact: true }).fill('Abcd123');
+  await page.getByLabel('Dan rođenja', { exact: true }).selectOption('29');
+  await page.getByLabel('Mjesec rođenja', { exact: true }).selectOption('2');
+  await page.getByLabel('Godina rođenja', { exact: true }).fill('2000');
   await page.locator('input[name=terms]').check();
   await page.getByRole('button', { name: 'Kreiraj račun' }).click();
   await expect(
@@ -114,6 +123,9 @@ test('gost dodaje podatke za račun uz zadržavanje svojeg identifikatora', asyn
   await page.getByLabel('E-mail adresa', { exact: true }).fill('ana@example.invalid');
   await page.locator('input[name=password]').fill('Abcd1234');
   await page.getByLabel('Potvrda lozinke', { exact: true }).fill('Abcd1234');
+  await page.getByLabel('Dan rođenja', { exact: true }).selectOption('29');
+  await page.getByLabel('Mjesec rođenja', { exact: true }).selectOption('2');
+  await page.getByLabel('Godina rođenja', { exact: true }).fill('2000');
   await page.locator('input[name=terms]').check();
   await page.getByRole('button', { name: 'Kreiraj račun' }).click();
   await expect(page).toHaveURL(/\/app$/);
@@ -121,4 +133,66 @@ test('gost dodaje podatke za račun uz zadržavanje svojeg identifikatora', asyn
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem('sb-127-auth-token')!).user.id),
   ).toBe(fixtureUser);
+});
+
+test('registracija traži puni datum i sprema uključeni newsletter ili izričitu odjavu', async ({
+  page,
+}) => {
+  await workspaceFixture(page, { signedIn: false });
+  let submitted: any;
+  await page.route('**/auth/v1/signup', (route) => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: session(false) });
+  });
+  await page.goto('/registracija');
+  await page.getByLabel('Ime', { exact: true }).fill('Ana');
+  await page.getByLabel('Prezime', { exact: true }).fill('Test');
+  await page.getByLabel('E-mail adresa', { exact: true }).fill('ana@example.invalid');
+  await page.locator('input[name=password]').fill('Abcd1234');
+  await page.getByLabel('Potvrda lozinke', { exact: true }).fill('Abcd1234');
+  await page.locator('input[name=terms]').check();
+  await expect(page.locator('input[name=marketing]')).toBeChecked();
+  await page.getByRole('button', { name: 'Kreiraj račun' }).click();
+  await expect(page.getByRole('alert')).toContainText('Unesite valjan datum rođenja');
+  expect(submitted).toBeUndefined();
+  await page.getByLabel('Dan rođenja', { exact: true }).selectOption('29');
+  await page.getByLabel('Mjesec rođenja', { exact: true }).selectOption('2');
+  await page.getByLabel('Godina rođenja', { exact: true }).fill('2001');
+  await page.getByRole('button', { name: 'Kreiraj račun' }).click();
+  expect(submitted).toBeUndefined();
+  await page.getByLabel('Godina rođenja', { exact: true }).fill('2000');
+  await page.locator('input[name=marketing]').uncheck();
+  await page.getByRole('button', { name: 'Kreiraj račun' }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  expect(submitted.data).toMatchObject({
+    birthday_day: 29,
+    birthday_month: 2,
+    birthday_year: 2000,
+    marketing_consent: false,
+  });
+});
+
+test('registracija prije SQL nadogradnje ne izgubi datum rođenja', async ({ page }) => {
+  await workspaceFixture(page, { signedIn: false });
+  await page.route('**/rest/v1/rpc/registration_profile_ready', (route) =>
+    route.fulfill({ status: 404, json: { code: 'PGRST202' } }),
+  );
+  let submitted = false;
+  await page.route('**/auth/v1/signup', (route) => {
+    submitted = true;
+    return route.fulfill({ json: session(false) });
+  });
+  await page.goto('/registracija');
+  await page.getByLabel('Ime', { exact: true }).fill('Ana');
+  await page.getByLabel('Prezime', { exact: true }).fill('Test');
+  await page.getByLabel('E-mail adresa', { exact: true }).fill('ana@example.invalid');
+  await page.locator('input[name=password]').fill('Abcd1234');
+  await page.getByLabel('Potvrda lozinke', { exact: true }).fill('Abcd1234');
+  await page.getByLabel('Dan rođenja', { exact: true }).selectOption('15');
+  await page.getByLabel('Mjesec rođenja', { exact: true }).selectOption('6');
+  await page.getByLabel('Godina rođenja', { exact: true }).fill('2000');
+  await page.locator('input[name=terms]').check();
+  await page.getByRole('button', { name: 'Kreiraj račun' }).click();
+  await expect(page.getByRole('alert')).toContainText('nadogradnju 024');
+  expect(submitted).toBe(false);
 });

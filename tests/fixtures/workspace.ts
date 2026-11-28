@@ -168,6 +168,10 @@ export async function workspaceFixture(
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Content-Type': 'application/json',
     };
+    if (url.pathname === '/rest/v1/rpc/registration_profile_ready') {
+      await route.fulfill({ json: true, headers });
+      return;
+    }
     if (request.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers });
       return;

@@ -209,6 +209,7 @@ export function PersonalPromotions() {
     message,
     image_url: image || defaultImage(),
     occasion,
+    birthday_age: isBirthday ? 18 : null,
   };
   let preview = '';
   try {
@@ -542,8 +543,9 @@ export function PersonalPromotions() {
           {isBirthday ? (
             <>
               <p>
-                Šalje se automatski na rođendan svakog korisnika, prema danu i mjesecu iz profila.
-                Ne postavljaju se zajednički datumi niti popis primatelja.
+                Šalje se automatski na rođendan svakog korisnika, prema datumu rođenja iz profila.
+                Čestitka prikazuje navršene godine kada je upisana godina rođenja. Ne postavljaju se
+                zajednički datumi niti popis primatelja.
               </p>
               <label>
                 Valjanost rođendanskog koda (dana)
@@ -656,12 +658,12 @@ export function PersonalPromotions() {
           </label>
           <p>
             {isBirthday
-              ? 'Kod vrijedi od rođendana, a e-mail stiže toga dana. Pregled ispod koristi primjer datuma.'
+              ? 'Kod vrijedi od rođendana, a e-mail stiže toga dana. Pregled ispod koristi primjer 18. rođendana i ogledne datume.'
               : 'E-mail se šalje tek na datum i vrijeme početka valjanosti. Prazno polje „Vrijedi od” znači slanje odmah.'}
           </p>
           <p>
-            Oznake: {'{ime}, {kod}, {popust}, {od}, {do}'}. Svaki kod vrijedi samo za pripadajućeg
-            korisnika, jednom.
+            Oznake: {'{ime}, {kod}, {popust}, {od}, {do}, {rodendan}, {godine}'}. Svaki kod vrijedi
+            samo za pripadajućeg korisnika, jednom.
           </p>
           <img
             src={image || promotionThemes[occasion].image}

@@ -54,6 +54,7 @@ try {
         '202611230021_scheduled_package_prices.sql',
         '202611280022_aircash_paypal.sql',
         '202611280023_aircash_bank_barcode.sql',
+        '202611280024_registration_birthdays.sql',
       ].includes(file)
     )
       continue;
@@ -224,6 +225,13 @@ try {
       `do $$begin if(select count(*)from public.orders where user_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd')<>1 then raise exception 'Duplicirana košarica';end if;raise notice 'PASS: Istodobna potvrda iste košarice stvara točno jednu narudžbu';end$$;`,
     ),
   );
+  console.log(
+    sql(readFileSync('public/migracije/202611280024_registration_birthdays.sql', 'utf8')),
+  );
+  console.log(
+    sql(readFileSync('public/migracije/202611280024_registration_birthdays.sql', 'utf8')),
+  );
+  console.log(sql(readFileSync('tests/registration-birthdays.sql', 'utf8')));
   console.log(
     'PostgreSQL integracijske provjere su prošle. Auth i Storage sheme su minimalni testni adapteri, ne puni Supabase.',
   );
