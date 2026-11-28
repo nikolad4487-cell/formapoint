@@ -1,3 +1,4 @@
+import { AircashBarcode } from './aircash-barcode';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -49,8 +50,29 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             </dd>
             {aircash ? (
               <>
-                <dt>Aircash broj telefona</dt>
-                <dd>{order.aircash_instructions?.phone}</dd>
+                {order.aircash_instructions?.phone && (
+                  <>
+                    <dt>Aircash broj telefona</dt>
+                    <dd>{order.aircash_instructions.phone}</dd>
+                  </>
+                )}
+                {order.aircash_instructions?.iban && (
+                  <>
+                    <dt>Primatelj IBAN uplate</dt>
+                    <dd>
+                      {order.aircash_instructions.bank_recipient ||
+                        order.aircash_instructions.recipient}
+                    </dd>
+                    <dt>Aircash IBAN</dt>
+                    <dd>{order.aircash_instructions.iban}</dd>
+                    <dt>Model</dt>
+                    <dd>{order.aircash_instructions.model}</dd>
+                    <dt>Poziv na broj (obavezan)</dt>
+                    <dd>
+                      <strong>{order.aircash_instructions.reference}</strong>
+                    </dd>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -64,6 +86,9 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             <dd>{current ? money(current.amount_cents) : 'Provjera iznosa…'}</dd>
             <dt>Opis plaćanja</dt>
             <dd>
+              {aircash && order.aircash_instructions?.reference
+                ? `${order.aircash_instructions.reference} / `
+                : ''}
               {order.number} /{' '}
               {split
                 ? `${order.status === 'final_pending' ? '2' : '1'}. uplata`
@@ -80,6 +105,22 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
           </p>
           {aircash && order.aircash_instructions?.instructions && (
             <p>{order.aircash_instructions.instructions}</p>
+          )}
+          {aircash && order.aircash_instructions?.iban && (
+            <p>
+              <strong>Poziv na broj je OBAVEZAN.</strong> Ako nema zasebnog polja za poziv na broj,
+              upišite ga u opis plaćanja.
+            </p>
+          )}
+          {aircash && order.aircash_instructions?.barcode_path && (
+            <section>
+              <h4>Uplata skeniranjem barkoda</h4>
+              <AircashBarcode path={order.aircash_instructions.barcode_path} />
+              <p>
+                Prije potvrde uplate provjerite IBAN, obavezni poziv na broj i iznos naveden uz ovu
+                uplatu.
+              </p>
+            </section>
           )}
           {!admin && <ChangePaymentMethod order={order} />}
           {admin && (

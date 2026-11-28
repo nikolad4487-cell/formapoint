@@ -1,0 +1,25 @@
+reset role;
+select pg_temp.assert_true(not(select public from storage.buckets where id='payment-barcodes'),'Barkodovi se spremaju u privatni bucket');
+select pg_temp.expect_error('update public.business_settings set aircash_iban=''HR1210010051863000161'',aircash_model=''HR00'',aircash_reference=''12345''where id=true','Neispravan Aircash IBAN odbija se na poslužitelju');
+select pg_temp.expect_error('update public.business_settings set aircash_iban=''HR1210010051863000160'',aircash_model=''HR00'',aircash_reference=null where id=true','Poziv na broj je obavezan uz IBAN');
+select pg_temp.expect_error('update public.business_settings set aircash_barcode_path=''aircash/b2300000-0000-4000-8000-000000000001.png''where id=true','Barkod ne može zamijeniti obavezne podatke za uplatu');
+insert into storage.objects(bucket_id,name)values('payment-barcodes','aircash/b2300000-0000-4000-8000-000000000001.png');
+update public.business_settings set aircash_phone=null,aircash_iban='hr12 1001 0051 8630 0016 0',aircash_model='00',aircash_reference='1234567890',aircash_bank_recipient='Aircash primatelj banke',aircash_barcode_path='aircash/b2300000-0000-4000-8000-000000000001.png'where id=true;
+select pg_temp.assert_true((select aircash_iban='HR1210010051863000160'and aircash_model='HR00'from public.business_settings where id=true),'IBAN i model normaliziraju se bez promjene reference');
+set role authenticated;select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+select public.configure_aircash_method(true);
+select pg_temp.assert_true((public.checkout_options()->>'aircash')::boolean,'Aircash može koristiti potpuni IBAN i barkod bez telefonskog prijenosa');
+select pg_temp.assert_true((select count(*)=1 from storage.objects where bucket_id='payment-barcodes'),'Administrator može pregledati učitani barkod');
+select set_config('request.jwt.claim.sub','b2200000-0000-4000-8000-000000000001',false);
+select pg_temp.assert_true((select count(*)=0 from storage.objects where bucket_id='payment-barcodes'),'Kupac prije narudžbe nema pristup privatnom barkodu');
+select pg_temp.expect_error('insert into storage.objects(bucket_id,name)values(''payment-barcodes'',''aircash/b2300000-0000-4000-8000-000000000002.png'')','Kupac ne može mijenjati barkod primatelja');
+select public.cart_add(:'aircash_service',1);
+select public.checkout_cart_order(gen_random_uuid(),'Aircash IBAN test','Upute za uplatu preko IBAN-a',now()+interval'5 days','aircash','full','{"course":"Test"}',null)as barcode_order \gset
+select pg_temp.assert_true((select aircash_instructions->>'iban'='HR1210010051863000160'and aircash_instructions->>'model'='HR00'and aircash_instructions->>'reference'='1234567890'and aircash_instructions->>'barcode_path'='aircash/b2300000-0000-4000-8000-000000000001.png'from public.orders where id=:'barcode_order'),'Narudžba čuva snimku IBAN-a, modela, reference i barkoda');
+select pg_temp.assert_true((select count(*)=1 from storage.objects where bucket_id='payment-barcodes'),'Vlasnik narudžbe može pristupiti pripadajućem barkodu');
+select set_config('request.jwt.claim.sub','b1900000-0000-4000-8000-000000000002',false);
+select pg_temp.assert_true((select count(*)=0 from storage.objects where bucket_id='payment-barcodes'),'Drugi korisnik ne može pristupiti tuđem barkodu');
+reset role;
+update public.business_settings set aircash_reference='9876543210',aircash_barcode_path=null where id=true;
+select pg_temp.assert_true((select aircash_instructions->>'reference'='1234567890'and aircash_instructions->>'barcode_path'='aircash/b2300000-0000-4000-8000-000000000001.png'from public.orders where id=:'barcode_order'),'Promjene postavki i uklanjanje barkoda ne prepisuju postojeću narudžbu');
+select pg_temp.expect_error('update public.business_settings set aircash_iban=null,aircash_phone=null where id=true','Aktivni Aircash ne može ostati bez valjanih podataka za uplatu');

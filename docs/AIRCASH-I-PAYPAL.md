@@ -40,3 +40,19 @@ POPUST10 i svi kuponi ograničeni na jednokratnu karticu ostaju isključivo za `
 ## Provjere
 
 `npm run db:test` provjerava dostupnost metoda, prava potvrde, snimku uputa, stvarne iznose, 50/50, idempotentne potvrde, zaštitu od zamjene metode i privatni Stripe pokušaj naplate. Edge test provjerava da PayPal šalje PayPal metodu i da jednostruka uplata ima točan naziv. Browser testovi provjeravaju košaricu, ručnu potvrdu i odvojeno spremanje IBAN/Aircash podataka na računalu i mobitelu. Testovi koriste izoliranu bazu i zamjene pružatelja; nisu izvršene stvarne uplate.
+
+## Aircash IBAN i barkod — nadogradnja 023
+
+U Supabase SQL Editoru jednom pokrenuti cijelu [nadogradnju 023](../public/migracije/202611280023_aircash_bank_barcode.sql), nakon 022. Skripta se može ponoviti. Za ovu nadogradnju nije potrebna nova objava Edge funkcija niti novi ključevi. Prikaz i raspored postavki dolaze automatskom Vercel objavom.
+
+U **Postavke → Uplate i pravila → Podaci za Aircash uplatu** dostupni su Aircash IBAN, model (npr. HR00), obavezni poziv na broj i zasebni primatelj IBAN uplate ako se razlikuje od postojećeg primatelja. Podatke prepisati iz Aircash aplikacije. Uključeni Aircash može raditi preko telefona ili preko potpunih IBAN podataka; telefon nije obavezan ako je bankovna alternativa ispravno postavljena. Obični IBAN način plaćanja ima svoje neovisne postavke.
+
+Uz IBAN su model i poziv na broj obavezni. To provjeravaju obrazac i baza, uključujući kontrolni broj IBAN-a. Kupcu se prikazuje istaknuta napomena: **Poziv na broj je OBAVEZAN. Ako nema zasebnog polja za poziv na broj, upišite ga u opis plaćanja.** Prikazani opis plaćanja već sadrži taj poziv na broj, broj narudžbe i oznaku trenutačne uplate.
+
+Slika barkoda učitava se iz PNG/JPG/WebP datoteke do 5 MB. Izvorni bajtovi ostaju nepromijenjeni: slika se ne smanjuje i ne prolazi pretvorbu ikona. Učitati barkod s podacima primatelja bez fiksnog iznosa, jer jednokratno i 50/50 plaćanje imaju zasebne iznose. Pregledati sliku te kliknuti **Spremi Aircash podatke**. Gumb čeka završetak učitavanja. Sam prijenos slike ne sprema cijeli obrazac u bazu.
+
+Barkod se pohranjuje u privatni bucket `payment-barcodes`. Administrator vidi pregled u postavkama; kupac dobiva kratkotrajnu potpisanu poveznicu samo za sliku koja je spremljena uz njegovu narudžbu. Drugi kupci nemaju pristup datoteci. Kupac može otvoriti izvornu sliku u punoj veličini te prije uplate provjeriti IBAN, referencu i iznos trenutačne uplate.
+
+Nova narudžba snima IBAN, model, referencu, bankovnog primatelja i putanju slike. Promjena postavki ili uklanjanje barkoda iz njih ne mijenja postojeće narudžbe i ne briše njihove slike. Postojeće narudžbe s telefonskim uputama zadržavaju izvorne upute. Plaćanje i dalje potvrđuje administrator nakon stvarnog primitka transakcije; prikaz ili skeniranje barkoda ne potvrđuje uplatu.
+
+Raspored postavki grupira IBAN i Aircash podatke u lijevi stupac, a pravila i metode u desni. Obrasci se poravnavaju pri vrhu i ne rastežu na visinu susjednog stupca, čime se uklanjaju veliki prazni razmaci između polja.

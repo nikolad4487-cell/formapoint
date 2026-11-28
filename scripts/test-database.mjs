@@ -50,9 +50,11 @@ try {
     .sort()) {
     // Owner IDs for 021 are created below; 022 must follow 021.
     if (
-      ['202611230021_scheduled_package_prices.sql', '202611280022_aircash_paypal.sql'].includes(
-        file,
-      )
+      [
+        '202611230021_scheduled_package_prices.sql',
+        '202611280022_aircash_paypal.sql',
+        '202611280023_aircash_bank_barcode.sql',
+      ].includes(file)
     )
       continue;
     if (file === '202610240008_payment_methods.sql')
@@ -150,7 +152,13 @@ try {
         '\n' +
         readFileSync('public/migracije/202611280022_aircash_paypal.sql', 'utf8') +
         '\n' +
-        readFileSync('tests/aircash-paypal.sql', 'utf8'),
+        readFileSync('tests/aircash-paypal.sql', 'utf8') +
+        '\n' +
+        readFileSync('public/migracije/202611280023_aircash_bank_barcode.sql', 'utf8') +
+        '\n' +
+        readFileSync('public/migracije/202611280023_aircash_bank_barcode.sql', 'utf8') +
+        '\n' +
+        readFileSync('tests/aircash-bank-barcode.sql', 'utf8'),
     ),
   );
   // Dva različita kupona izbjegavaju serijalizaciju samo na retku istog kupona.

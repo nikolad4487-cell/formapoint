@@ -3290,6 +3290,12 @@ body {
 .settings-columns .panel {
   min-width: 0;
 }
+.settings-columns {
+  align-items: start;
+}
+.settings-columns form {
+  align-content: start;
+}
 .panel form,
 .panel input,
 .panel textarea,

@@ -1,3 +1,4 @@
+import { AircashBarcodeUpload } from '../../components/aircash-barcode';
 import { PaymentMethodManager } from '../../components/payment-method-manager';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,6 +31,7 @@ const tabs = [
 export function PlatformSettings() {
   const [tab, setTab] = useState('general');
   const [busy, setBusy] = useState(false);
+  const [barcodeBusy, setBarcodeBusy] = useState(false);
   const cache = useQueryClient();
   const q = useRows<SiteSettings>('site_settings');
   const b = useRows<BusinessSettings>('business_settings');
@@ -115,6 +117,19 @@ export function PlatformSettings() {
         if (error) throw error;
       } else {
         const values = parsed(businessSchema, {
+          ...Object.fromEntries(
+            [
+              'aircash_iban',
+              'aircash_model',
+              'aircash_reference',
+              'aircash_bank_recipient',
+              'aircash_barcode_path',
+            ].map((name) => [
+              name,
+              data.has(name) ? field(data, name) : business?.[name as keyof BusinessSettings] || '',
+            ]),
+          ),
+
           aircash_recipient: data.has('aircash_recipient')
             ? field(data, 'aircash_recipient')
             : business?.aircash_recipient || '',
@@ -151,6 +166,16 @@ export function PlatformSettings() {
         const payload = Object.fromEntries(
           Object.entries(values).map(([k, v]) => [k, nullable(v)]),
         );
+        if (business?.aircash_iban === undefined) {
+          for (const name of [
+            'aircash_iban',
+            'aircash_model',
+            'aircash_reference',
+            'aircash_bank_recipient',
+            'aircash_barcode_path',
+          ])
+            delete payload[name];
+        }
         if (business?.aircash_recipient === undefined) {
           delete payload.aircash_recipient;
           delete payload.aircash_phone;
@@ -326,36 +351,36 @@ export function PlatformSettings() {
               )}
               {tab === 'payments' && (
                 <div className="settings-columns">
-                  <form
-                    className="panel"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void save(e.currentTarget, 'business');
-                    }}
-                  >
-                    <h2>Podaci za uplatu</h2>
-                    {[
-                      ['payment_recipient', 'Primatelj (naziv tvrtke ili obrta)'],
-                      ['iban', 'IBAN'],
-                      ['bank_name', 'Banka'],
-                      ['payment_phone', 'Kontakt za uplatu (neobvezno)'],
-                    ].map(([name, label]) => (
-                      <label key={name}>
-                        {label}
-                        <input
-                          name={name}
-                          defaultValue={String(business[name as keyof BusinessSettings] || '')}
-                          maxLength={name === 'iban' ? 40 : 200}
-                        />
-                      </label>
-                    ))}
-                    <p>
-                      Primatelj, IBAN i banka prikazuju se kupcu koji odabere IBAN uplatu. Nakon
-                      spremanja podataka uključite IBAN plaćanje u susjednom obrascu.
-                    </p>
-                    <Button disabled={busy || !expanded}>Spremi podatke za uplatu</Button>
-                  </form>
                   <div className="payment-settings-stack">
+                    <form
+                      className="panel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save(e.currentTarget, 'business');
+                      }}
+                    >
+                      <h2>Podaci za uplatu</h2>
+                      {[
+                        ['payment_recipient', 'Primatelj (naziv tvrtke ili obrta)'],
+                        ['iban', 'IBAN'],
+                        ['bank_name', 'Banka'],
+                        ['payment_phone', 'Kontakt za uplatu (neobvezno)'],
+                      ].map(([name, label]) => (
+                        <label key={name}>
+                          {label}
+                          <input
+                            name={name}
+                            defaultValue={String(business[name as keyof BusinessSettings] || '')}
+                            maxLength={name === 'iban' ? 40 : 200}
+                          />
+                        </label>
+                      ))}
+                      <p>
+                        Primatelj, IBAN i banka prikazuju se kupcu koji odabere IBAN uplatu. Nakon
+                        spremanja podataka uključite IBAN plaćanje u susjednom obrascu.
+                      </p>
+                      <Button disabled={busy || !expanded}>Spremi podatke za uplatu</Button>
+                    </form>
                     <form
                       className="panel"
                       onSubmit={(e) => {
@@ -396,6 +421,66 @@ export function PlatformSettings() {
                               placeholder="+385…"
                             />
                           </label>
+                          {business.aircash_iban === undefined ? (
+                            <p>
+                              Za IBAN i barkod primijenite{' '}
+                              <a
+                                className="text-link"
+                                href="/migracije/202611280023_aircash_bank_barcode.sql"
+                                download
+                              >
+                                SQL nadogradnju 023
+                              </a>
+                              .
+                            </p>
+                          ) : (
+                            <fieldset className="aircash-bank-settings">
+                              <legend>Aircash uplata preko IBAN-a ili barkoda</legend>
+                              <label>
+                                Primatelj IBAN uplate (ako se razlikuje)
+                                <input
+                                  name="aircash_bank_recipient"
+                                  defaultValue={business.aircash_bank_recipient || ''}
+                                  maxLength={200}
+                                />
+                              </label>
+                              <label>
+                                Aircash IBAN
+                                <input
+                                  name="aircash_iban"
+                                  defaultValue={business.aircash_iban || ''}
+                                  maxLength={40}
+                                  placeholder="HR…"
+                                />
+                              </label>
+                              <label>
+                                Model Aircash uplate
+                                <input
+                                  name="aircash_model"
+                                  defaultValue={business.aircash_model || 'HR00'}
+                                  maxLength={4}
+                                  placeholder="HR00"
+                                />
+                              </label>
+                              <label>
+                                Poziv na broj Aircash uplate (obavezan uz IBAN)
+                                <input
+                                  name="aircash_reference"
+                                  defaultValue={business.aircash_reference || ''}
+                                  maxLength={35}
+                                />
+                              </label>
+                              <p>
+                                Poziv na broj je obavezan. Ako uplatitelj nema zasebno polje, mora
+                                ga upisati u opis plaćanja.
+                              </p>
+                              <AircashBarcodeUpload
+                                key={business.aircash_barcode_path || 'none'}
+                                initialPath={business.aircash_barcode_path}
+                                onBusyChange={setBarcodeBusy}
+                              />
+                            </fieldset>
+                          )}
                           <label>
                             Upute za Aircash uplatu
                             <textarea
@@ -409,11 +494,14 @@ export function PlatformSettings() {
                             potvrđujete nakon provjere Aircash transakcije. Nakon spremanja
                             uključite Aircash u popisu načina plaćanja.
                           </p>
-                          <Button disabled={busy || !expanded}>Spremi Aircash podatke</Button>
+                          <Button disabled={busy || barcodeBusy || !expanded}>
+                            Spremi Aircash podatke
+                          </Button>
                         </>
                       )}
                     </form>
-
+                  </div>
+                  <div className="payment-settings-stack">
                     <form
                       className="panel"
                       onSubmit={(e) => {

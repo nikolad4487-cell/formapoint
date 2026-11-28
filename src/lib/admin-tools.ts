@@ -31,6 +31,11 @@ export interface BusinessSettings {
   aircash_recipient?: string | null;
   aircash_phone?: string | null;
   aircash_instructions?: string | null;
+  aircash_iban?: string | null;
+  aircash_model?: string | null;
+  aircash_reference?: string | null;
+  aircash_bank_recipient?: string | null;
+  aircash_barcode_path?: string | null;
   payment_phone?: string | null;
   created_at: string;
 }
@@ -148,29 +153,83 @@ export function validIban(input: string) {
   }
   return remainder === 1;
 }
-export const businessSchema = z.object({
-  aircash_recipient: z.string().trim().max(200).default(''),
-  aircash_phone: z
-    .string()
-    .trim()
-    .max(40)
-    .refine((v) => !v || /^\+?[0-9 ()/-]{7,40}$/.test(v), 'Unesite ispravan Aircash broj telefona.')
-    .default(''),
-  aircash_instructions: z.string().trim().max(2000).default(''),
-  legal_name: z.string().trim().max(200),
-  address: z.string().trim().max(300),
-  contact_email: email,
-  tax_status: z.string().trim().max(200),
-  notification_email: email,
-  payment_recipient: z.string().trim().max(200),
-  iban: z
-    .string()
-    .trim()
-    .max(40)
-    .refine(validIban, 'Unesite valjan IBAN ili ostavite polje prazno.'),
-  bank_name: z.string().trim().max(150),
-  payment_phone: z.string().trim().max(40),
-});
+export const businessSchema = z
+  .object({
+    aircash_iban: z
+      .string()
+      .trim()
+      .max(40)
+      .refine(validIban, 'Unesite valjan Aircash IBAN.')
+      .default(''),
+    aircash_model: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .max(4)
+      .refine((v) => !v || /^(HR)?\d{2}$/.test(v), 'Model treba biti npr. HR00.')
+      .default(''),
+    aircash_reference: z
+      .string()
+      .trim()
+      .max(35)
+      .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'Poziv na broj sadrži nedopuštene znakove.')
+      .default(''),
+    aircash_bank_recipient: z.string().trim().max(200).default(''),
+    aircash_barcode_path: z
+      .string()
+      .trim()
+      .refine(
+        (v) => !v || /^aircash\/[0-9a-f-]{36}\.(png|jpg|webp)$/.test(v),
+        'Ponovno učitajte Aircash barkod.',
+      )
+      .default(''),
+    aircash_recipient: z.string().trim().max(200).default(''),
+    aircash_phone: z
+      .string()
+      .trim()
+      .max(40)
+      .refine(
+        (v) => !v || /^\+?[0-9 ()/-]{7,40}$/.test(v),
+        'Unesite ispravan Aircash broj telefona.',
+      )
+      .default(''),
+    aircash_instructions: z.string().trim().max(2000).default(''),
+    legal_name: z.string().trim().max(200),
+    address: z.string().trim().max(300),
+    contact_email: email,
+    tax_status: z.string().trim().max(200),
+    notification_email: email,
+    payment_recipient: z.string().trim().max(200),
+    iban: z
+      .string()
+      .trim()
+      .max(40)
+      .refine(validIban, 'Unesite valjan IBAN ili ostavite polje prazno.'),
+    bank_name: z.string().trim().max(150),
+    payment_phone: z.string().trim().max(40),
+  })
+  .superRefine((data, context) => {
+    if (data.aircash_iban) {
+      if (!data.aircash_model)
+        context.addIssue({
+          code: 'custom',
+          path: ['aircash_model'],
+          message: 'Model Aircash IBAN uplate je obavezan.',
+        });
+      if (!data.aircash_reference)
+        context.addIssue({
+          code: 'custom',
+          path: ['aircash_reference'],
+          message: 'Poziv na broj Aircash uplate je obavezan.',
+        });
+    }
+    if (data.aircash_barcode_path && !data.aircash_iban)
+      context.addIssue({
+        code: 'custom',
+        path: ['aircash_iban'],
+        message: 'Uz barkod unesite IBAN, model i obavezni poziv na broj.',
+      });
+  });
 export const pageSchema = z.object({
   slug: z
     .string()

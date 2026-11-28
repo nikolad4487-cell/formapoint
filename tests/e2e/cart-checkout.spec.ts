@@ -481,3 +481,63 @@ test('odabir PayPala potvrđuje PayPal narudžbu i otvara sigurni checkout', asy
   await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/cs_test_paypal_fixture');
   expect(payload).toMatchObject({ p_method: 'paypal', p_model: 'full' });
 });
+
+test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  await workspaceFixture(page, { stripe: true });
+  const path = 'aircash/b2300000-0000-4000-8000-000000000001.jpg';
+  await page.route('**/rest/v1/orders?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          paid_cents: 0,
+          payment_method: 'aircash',
+          payment_model: 'full',
+          aircash_instructions: {
+            recipient: 'Primatelj',
+            iban: 'HR1210010051863000160',
+            model: 'HR00',
+            reference: '1234567890',
+            bank_recipient: 'Aircash primatelj banke',
+            barcode_path: path,
+          },
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/payment_installments?*', (route) =>
+    route.fulfill({ json: [{ id: 'barcode-i1', installment: 1, amount_cents: 2501 }] }),
+  );
+  await page.route('**/storage/v1/object/sign/payment-barcodes/**', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          json: { signedURL: `/object/sign/payment-barcodes/${path}?token=test-only` },
+        })
+      : route.fulfill({
+          body: readFileSync('public/payment-icons/aircash.jpg'),
+          contentType: 'image/jpeg',
+        }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  const instructions = page.locator('.bank-instructions');
+  await expect(instructions).toContainText('HR1210010051863000160');
+  await expect(instructions).toContainText('HR00');
+  await expect(instructions).toContainText('Poziv na broj je OBAVEZAN.');
+  await expect(instructions).toContainText(
+    'Ako nema zasebnog polja za poziv na broj, upišite ga u opis plaćanja.',
+  );
+  await expect(
+    instructions
+      .locator('dd')
+      .filter({ hasText: new RegExp(`1234567890 / ${fixtureOrders[0].number}`) }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Barkod za Aircash uplatu', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Otvori sliku barkoda u punoj veličini' }),
+  ).toHaveAttribute('href', /object\/sign\/payment-barcodes\//);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

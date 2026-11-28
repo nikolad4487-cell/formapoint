@@ -193,3 +193,91 @@ test('spremanje Aircash podataka čuva zasebne IBAN podatke', async ({ page }) =
     aircash_phone: '+385 91 123 4567',
   });
 });
+
+test('Aircash IBAN traži referencu i učitava izvornu sliku barkoda prije spremanja', async ({
+  page,
+}, testInfo) => {
+  const { readFileSync } = await import('node:fs');
+  const image = readFileSync('public/payment-icons/aircash.jpg');
+  let business: any = {
+    id: true,
+    legal_name: 'Test',
+    address: '',
+    contact_email: '',
+    tax_status: '',
+    notification_email: '',
+    payment_recipient: 'IBAN primatelj',
+    iban: 'HR1210010051863000160',
+    bank_name: 'Banka',
+    payment_phone: '',
+    aircash_recipient: 'Aircash primatelj',
+    aircash_phone: '',
+    aircash_instructions: '',
+    aircash_iban: '',
+    aircash_model: '',
+    aircash_reference: '',
+    aircash_bank_recipient: '',
+    aircash_barcode_path: null,
+    created_at: '2026-10-01T10:00:00Z',
+  };
+  let payload: any;
+  let uploadedPath = '';
+  let releaseUpload!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
+  await page.route('**/rest/v1/business_settings*', (route) => {
+    if (route.request().method() === 'PATCH') {
+      payload = route.request().postDataJSON();
+      business = { ...business, ...payload };
+    }
+    return route.fulfill({ json: [business] });
+  });
+  await page.route('**/storage/v1/object/payment-barcodes/**', async (route) => {
+    uploadedPath = new URL(route.request().url()).pathname.split('/payment-barcodes/')[1];
+    expect(route.request().postDataBuffer()!.includes(image)).toBe(true);
+    await gate;
+    await route.fulfill({ json: { Key: `payment-barcodes/${uploadedPath}` } });
+  });
+  await page.route('**/storage/v1/object/sign/payment-barcodes/**', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          json: { signedURL: `/object/sign/payment-barcodes/${uploadedPath}?token=test-only` },
+        })
+      : route.fulfill({ body: image, contentType: 'image/jpeg' }),
+  );
+  await page.goto('/admin/postavke');
+  await page.getByRole('button', { name: 'Uplate i pravila' }).click();
+  await page.getByLabel('Aircash IBAN', { exact: true }).fill('HR1210010051863000160');
+  await page.getByRole('button', { name: 'Spremi Aircash podatke', exact: true }).click();
+  await expect(page.getByText(/Poziv na broj Aircash uplate je obavezan/)).toBeVisible();
+  expect(payload).toBeUndefined();
+  await page
+    .getByLabel('Poziv na broj Aircash uplate (obavezan uz IBAN)', { exact: true })
+    .fill('1234567890');
+  try {
+    await page
+      .getByLabel('Slika Aircash barkoda', { exact: false })
+      .setInputFiles({ name: 'barcode.jpg', mimeType: 'image/jpeg', buffer: image });
+    const save = page.getByRole('button', { name: 'Spremi Aircash podatke', exact: true });
+    await expect(save).toBeDisabled();
+    releaseUpload();
+    await expect(save).toBeEnabled();
+    await expect(
+      page.getByRole('img', { name: 'Barkod za Aircash uplatu', exact: true }),
+    ).toBeVisible();
+    await save.click();
+    await expect.poll(() => payload?.aircash_reference).toBe('1234567890');
+    expect(payload).toMatchObject({
+      aircash_iban: 'HR1210010051863000160',
+      aircash_model: 'HR00',
+      aircash_barcode_path: uploadedPath,
+      iban: 'HR1210010051863000160',
+      payment_recipient: 'IBAN primatelj',
+    });
+    expect(uploadedPath).toMatch(/^aircash\/[0-9a-f-]{36}\.jpg$/);
+    await page.screenshot({ path: testInfo.outputPath('aircash-settings.png'), fullPage: true });
+  } finally {
+    releaseUpload();
+  }
+});

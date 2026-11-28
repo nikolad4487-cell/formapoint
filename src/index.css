@@ -2548,3 +2548,36 @@ input[type='file'] {
   list-style: disc;
   padding-left: 18px;
 }
+.aircash-bank-settings {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.aircash-barcode img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  margin: 16px 0;
+  background: white;
+}
+.aircash-barcode-upload {
+  margin-block: 16px;
+}
+.bank-instructions dd {
+  overflow-wrap: anywhere;
+}
+.bank-instructions > div,
+.aircash-barcode {
+  min-width: 0;
+  max-width: 100%;
+}
+.bank-instructions > div {
+  width: 100%;
+}
