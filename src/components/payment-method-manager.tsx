@@ -1,3 +1,4 @@
+import { paymentIcon } from '../lib/payment-icons';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Upload } from 'lucide-react';
@@ -187,9 +188,9 @@ export function PaymentMethodManager() {
             )}
             <div className="payment-icon-row">
               <div className="payment-icon-preview">
-                {method.icon_url ? (
+                {paymentIcon(method) ? (
                   <img
-                    src={method.icon_url}
+                    src={paymentIcon(method)!}
                     alt={`Ikona ${method.name}`}
                     referrerPolicy="no-referrer"
                   />

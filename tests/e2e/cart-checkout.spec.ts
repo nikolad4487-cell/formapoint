@@ -371,6 +371,15 @@ test('Aircash checkout sprema narudžbu i upute bez otvaranja Stripe naplate', a
   await page.goto('/app/kosarica');
   await details(page);
   await page.getByRole('radio', { name: /Aircash - jednokratno/ }).check();
+  const logo = page
+    .locator('.checkout-methods label')
+    .filter({ has: page.getByRole('radio', { name: /Aircash - jednokratno/ }) })
+    .locator('img');
+  await expect(logo).toHaveAttribute('src', '/payment-icons/aircash.jpg');
+  await expect
+    .poll(() => logo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBe(200);
+
   await page
     .getByRole('button', { name: 'Potvrdi narudžbu za Aircash uplatu', exact: true })
     .click();

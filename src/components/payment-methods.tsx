@@ -1,3 +1,4 @@
+import { paymentIcon } from '../lib/payment-icons';
 import { usePublicPaymentMethods } from '../hooks/use-payment-methods';
 import { useSiteSettings } from '../hooks/use-site-settings';
 import { useQuery } from '@tanstack/react-query';
@@ -115,8 +116,12 @@ export function PaymentMethods({ compact = false }: { compact?: boolean }) {
       {site?.aircash_enabled && !site.maintenance && aircashMethod && (
         <div className="payment-method-tile enabled">
           <span className="method-symbol">
-            {aircashMethod.icon_url ? (
-              <img className="checkout-method-icon" src={aircashMethod.icon_url} alt="Aircash" />
+            {paymentIcon(aircashMethod) ? (
+              <img
+                className="checkout-method-icon"
+                src={paymentIcon(aircashMethod)!}
+                alt="Aircash"
+              />
             ) : (
               <CreditCard size={26} />
             )}

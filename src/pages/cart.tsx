@@ -1,3 +1,4 @@
+import { paymentIcon } from '../lib/payment-icons';
 import { ServicePackageChoices } from '../components/service-packages';
 import { AnnouncedPrice } from '../components/announced-price';
 import { serviceReference } from '../lib/service-links';
@@ -632,15 +633,11 @@ export function CartPage() {
                                 onChange={() => setSelection(c.id)}
                               />
                               {(() => {
-                                const icon = methodIcons.data?.find(
-                                  (m) =>
-                                    m.code ===
-                                    (method === 'bank'
-                                      ? 'iban'
-                                      : method === 'card'
-                                        ? 'visa'
-                                        : method),
-                                )?.icon_url;
+                                const code =
+                                  method === 'bank' ? 'iban' : method === 'card' ? 'visa' : method;
+                                const icon = paymentIcon(
+                                  methodIcons.data?.find((m) => m.code === code) || { code },
+                                );
                                 return icon ? (
                                   <img
                                     className="checkout-method-icon"

@@ -15,7 +15,7 @@
 
 3. Nakon što Vercel objava dobije status Ready, otvori Administracija → Postavke → Uplate i pravila.
 4. U **Podaci za Aircash uplatu** unesi primatelja, Aircash broj telefona i upute. Klikni **Spremi Aircash podatke**, pa uz Aircash karticu klikni **Prikaži kupcima**. Spremanje čuva IBAN podatke kao zasebne postavke.
-5. Uz karticu Aircash koristi **Učitaj ikonu Aircash** za originalni PNG/JPG/WebP logo. Ikona se sprema u postojeću pohranu za ikone; ne treba unositi poveznicu.
+5. Zadani Aircash logo je originalni JPG iz priloženog ZIP-a, spremljen u `public/payment-icons/aircash.jpg`. Prikazuje se u administraciji, košarici i javnom popisu metoda kad nema vlastite ikone. Za zamjenu koristi **Učitaj ikonu Aircash**; učitana ikona ima prednost, a njezino uklanjanje vraća zadani logo. Nije potrebna nova SQL nadogradnja samo zbog logotipa.
 
 ## Aircash
 
