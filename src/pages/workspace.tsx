@@ -1581,7 +1581,7 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
                   (!day || !month || new Date(2000, month, 0).getDate() < day)
                 )
                   throw new Error('Odaberite valjan dan i mjesec rođenja.');
-                const { error } = await requireDb()
+                const { data, error } = await requireDb()
                   .from('profiles')
                   .update({
                     first_name: String(f.get('first')).trim(),
@@ -1600,9 +1600,18 @@ export function ProfilePage({ embedded = false }: { embedded?: boolean }) {
                         }
                       : {}),
                   })
-                  .eq('id', session!.user.id);
+                  .eq('id', session!.user.id)
+                  .select();
                 if (error) throw error;
-                await cache.invalidateQueries({ queryKey: ['profiles'] });
+                if (!data || data.length !== 1 || data[0].id !== session!.user.id)
+                  throw new Error('Profil nije ažuriran. Osvježite stranicu i pokušajte ponovno.');
+                cache.setQueryData(['profiles', { id: session!.user.id }, 'created_at'], data);
+                await Promise.all([
+                  cache.invalidateQueries({ queryKey: ['profiles'] }),
+                  cache.invalidateQueries({ queryKey: ['admin-users'] }),
+                  cache.invalidateQueries({ queryKey: ['promotion-users'] }),
+                  cache.invalidateQueries({ queryKey: ['discount-users'] }),
+                ]);
               });
             }}
           >

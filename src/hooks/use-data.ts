@@ -52,9 +52,11 @@ export function useRows<T>(
   table: string,
   filters: Record<string, string> = {},
   order = 'created_at',
+  enabled = true,
 ) {
   return useQuery({
     queryKey: [table, filters, order],
+    enabled,
     queryFn: async () => {
       let q = requireDb().from(table).select('*').order(order, { ascending: false }).limit(200);
       for (const [key, value] of Object.entries(filters)) q = q.eq(key, value);

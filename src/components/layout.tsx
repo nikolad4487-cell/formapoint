@@ -1,3 +1,4 @@
+import { useRows } from '../hooks/use-data';
 import { readCartSelection, cartSelectionSearch } from '../lib/cart-selection';
 import { useSiteSettings, usePublishedPage } from '../hooks/use-site-settings';
 import { SocialLinks } from './social-links';
@@ -273,6 +274,12 @@ const adminLinks = [
 ] as const;
 export function DashboardLayout({ admin = false }: { admin?: boolean }) {
   const { session, role } = useAuth();
+  const profile = useRows<{ first_name: string; last_name: string }>(
+    'profiles',
+    { id: session?.user.id || '' },
+    'created_at',
+    Boolean(session),
+  );
   const [open, setOpen] = useState(false);
   const base = admin ? '/admin' : '/app';
   const navigate = useNavigate();
@@ -322,9 +329,8 @@ export function DashboardLayout({ admin = false }: { admin?: boolean }) {
   }, [open, mobile]);
   const location = useLocation();
   const name =
-    [session?.user.user_metadata.first_name, session?.user.user_metadata.last_name]
-      .filter(Boolean)
-      .join(' ') || (session?.user.is_anonymous ? 'Gost' : 'Moj račun');
+    [profile.data?.[0]?.first_name, profile.data?.[0]?.last_name].filter(Boolean).join(' ') ||
+    (session?.user.is_anonymous ? 'Gost' : 'Moj račun');
   return (
     <div className="dashboard">
       <a className="skip-link" href="#sadrzaj">
