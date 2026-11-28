@@ -47,7 +47,7 @@ U Supabase SQL Editoru jednom pokrenuti cijelu [nadogradnju 023](../public/migra
 
 U **Postavke → Uplate i pravila → Podaci za Aircash uplatu** dostupni su Aircash IBAN, model (npr. HR00), obavezni poziv na broj i zasebni primatelj IBAN uplate ako se razlikuje od postojećeg primatelja. Podatke prepisati iz Aircash aplikacije. Uključeni Aircash može raditi preko telefona ili preko potpunih IBAN podataka; telefon nije obavezan ako je bankovna alternativa ispravno postavljena. Obični IBAN način plaćanja ima svoje neovisne postavke.
 
-Uz IBAN su model i poziv na broj obavezni. To provjeravaju obrazac i baza, uključujući kontrolni broj IBAN-a. Kupcu se prikazuje istaknuta napomena: **Poziv na broj je OBAVEZAN. Ako nema zasebnog polja za poziv na broj, upišite ga u opis plaćanja.** Prikazani opis plaćanja već sadrži taj poziv na broj, broj narudžbe i oznaku trenutačne uplate.
+Uz IBAN su model i poziv na broj obavezni. To provjeravaju obrazac i baza, uključujući kontrolni broj IBAN-a. Kupcu se prikazuje istaknuta napomena: **Poziv na broj je OBAVEZAN. Ako nema zasebnog polja za poziv na broj, upišite ga u opis plaćanja.** Opis plaćanja prikazuje nazive naručenih usluga i paketa. Poziv na broj prikazuje se zasebno, uz napomenu da ga treba dodati opisu ako banka nema zasebno polje.
 
 Slika barkoda učitava se iz PNG/JPG/WebP datoteke do 5 MB. Izvorni bajtovi ostaju nepromijenjeni: slika se ne smanjuje i ne prolazi pretvorbu ikona. Učitati barkod s podacima primatelja bez fiksnog iznosa, jer jednokratno i 50/50 plaćanje imaju zasebne iznose. Pregledati sliku te kliknuti **Spremi Aircash podatke**. Gumb čeka završetak učitavanja. Sam prijenos slike ne sprema cijeli obrazac u bazu.
 
@@ -56,3 +56,13 @@ Barkod se pohranjuje u privatni bucket `payment-barcodes`. Administrator vidi pr
 Nova narudžba snima IBAN, model, referencu, bankovnog primatelja i putanju slike. Promjena postavki ili uklanjanje barkoda iz njih ne mijenja postojeće narudžbe i ne briše njihove slike. Postojeće narudžbe s telefonskim uputama zadržavaju izvorne upute. Plaćanje i dalje potvrđuje administrator nakon stvarnog primitka transakcije; prikaz ili skeniranje barkoda ne potvrđuje uplatu.
 
 Raspored postavki grupira IBAN i Aircash podatke u lijevi stupac, a pravila i metode u desni. Obrasci se poravnavaju pri vrhu i ne rastežu na visinu susjednog stupca, čime se uklanjaju veliki prazni razmaci između polja.
+
+## Automatski iznos i opis plaćanja
+
+Za valjan hrvatski IBAN aplikacija generira HUB3/PDF417 barkod s točnim iznosom trenutačne uplate: cijeli iznos ili prva/druga uplata kod 50/50. Barkod preuzima primatelja, IBAN, model i poziv na broj iz spremljene narudžbe. Obični IBAN bez modela i reference koristi HR99. Prikaz je širok najviše 320 px, prilagođava se mobitelu i zadržava bijeli rub; preuzimanje daje izvornu PNG datoteku.
+
+Opis koristi spremljene nazive usluga, paketa i količine. Napomena „(Dodaj poziv na broj ako nemaš posebno polje za njega)” prikazuje se odvojeno od podatka koji se kodira. Bankovni standard dopušta do 35 UTF-8 bajtova opisa, pa barkod može sadržavati kraći naziv, dok stranica prikazuje puni opis. Poziv na broj nikada se ne skraćuje: ako ne stane u dopuštena 22 znaka ili podaci nisu podržani, prikazuju se ručne upute.
+
+Ranije učitana slika ostaje dostupna kao pričuvna. Njezin iznos ne mijenja se automatski, što je jasno označeno. Skeniranje i dalje ne potvrđuje uplatu; potrebno je provjeriti stvarni primitak.
+
+Za naziv usluge u novim kartičnim/PayPal Stripe naplatama nakon ažuriranja koda pokrenuti `npm run deploy:stripe`. Postojeće otvorene Stripe sesije zadržavaju svoje podatke. Nova SQL nadogradnja za ovaj prikaz nije potrebna (za Aircash IBAN i privatne slike potrebna je ranija 023).

@@ -36,7 +36,9 @@ Deno.test(
           email: 'test@example.invalid',
         });
       if (url.pathname === '/rest/v1/orders')
-        return json({ payment_method: checkoutMethod, payment_model: 'full' });
+        return json({ payment_method: checkoutMethod, payment_model: 'full', title: 'Narudžba' });
+      if (url.pathname === '/rest/v1/order_items')
+        return json([{ name: 'Završni rad - izrada', quantity: 1 }]);
       if (url.pathname === '/rest/v1/rpc/rate_limit') return json(null);
       if (url.pathname === '/rest/v1/rpc/reserve_checkout_payment') {
         reservations++;
@@ -77,9 +79,13 @@ Deno.test(
           );
           assert.equal(response.status, 200);
           assert.equal(sessionForm!.get('payment_method_types[0]'), method);
-          assert.match(
+          assert.equal(
+            sessionForm!.get('payment_intent_data[description]'),
+            'Završni rad - izrada',
+          );
+          assert.equal(
             sessionForm!.get('line_items[0][price_data][product_data][name]')!,
-            /jednokratna uplata/,
+            'Završni rad - izrada',
           );
         }
         checkoutMethod = 'card';

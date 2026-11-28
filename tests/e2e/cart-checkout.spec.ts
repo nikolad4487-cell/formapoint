@@ -482,7 +482,9 @@ test('odabir PayPala potvrđuje PayPal narudžbu i otvara sigurni checkout', asy
   expect(payload).toMatchObject({ p_method: 'paypal', p_model: 'full' });
 });
 
-test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async ({ page }) => {
+test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async ({
+  page,
+}, testInfo) => {
   const { readFileSync } = await import('node:fs');
   await workspaceFixture(page, { stripe: true });
   const path = 'aircash/b2300000-0000-4000-8000-000000000001.jpg';
@@ -520,6 +522,9 @@ test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async (
           contentType: 'image/jpeg',
         }),
   );
+  await page.route('**/rest/v1/order_items?*', (route) =>
+    route.fulfill({ json: [{ name: 'Završni rad - izrada', quantity: 1, total_cents: 2501 }] }),
+  );
   await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
   const instructions = page.locator('.bank-instructions');
   await expect(instructions).toContainText('HR1210010051863000160');
@@ -529,10 +534,23 @@ test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async (
     'Ako nema zasebnog polja za poziv na broj, upišite ga u opis plaćanja.',
   );
   await expect(
-    instructions
-      .locator('dd')
-      .filter({ hasText: new RegExp(`1234567890 / ${fixtureOrders[0].number}`) }),
-  ).toBeVisible();
+    instructions.locator('dd').filter({ hasText: 'Završni rad - izrada' }),
+  ).toContainText('(Dodaj poziv na broj ako nemaš posebno polje za njega)');
+  await expect(instructions).toContainText('Automatski popunjen iznos: 25,01');
+  const generated = page.getByRole('img', {
+    name: 'Barkod za uplatu s automatski popunjenim iznosom',
+    exact: true,
+  });
+  await expect(generated).toBeVisible();
+  const box = await generated.boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(320);
+  expect(box!.height).toBeLessThan(180);
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(
+    testInfo.outputPath('payment-barcode.png'),
+    Buffer.from((await generated.getAttribute('src'))!.split(',')[1], 'base64'),
+  );
+  await page.getByText('Učitani barkod iz postavki (pričuvni)', { exact: true }).click();
   await expect(
     page.getByRole('img', { name: 'Barkod za Aircash uplatu', exact: true }),
   ).toBeVisible();
@@ -540,4 +558,58 @@ test('Aircash narudžba prikazuje IBAN, model, obavezni poziv i barkod', async (
     page.getByRole('link', { name: 'Otvori sliku barkoda u punoj veličini' }),
   ).toHaveAttribute('href', /object\/sign\/payment-barcodes\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('bankovni barkod prati prvu i drugu uplatu 50/50', async ({ page }, testInfo) => {
+  await workspaceFixture(page, { stripe: true });
+  let final = false;
+  await page.route('**/rest/v1/orders?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: final ? 'final_pending' : 'deposit_pending',
+          paid_cents: final ? 1251 : 0,
+          payment_method: 'bank',
+          payment_model: 'split',
+          bank_instructions: { recipient: 'Nikola Đurić', iban: 'HR1210010051863000160' },
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/order_items?*', (route) =>
+    route.fulfill({ json: [{ name: 'Završni rad - izrada', quantity: 1, total_cents: 2501 }] }),
+  );
+  await page.route('**/rest/v1/payment_installments?*', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'split-i1', installment: 1, amount_cents: 1251 },
+        { id: 'split-i2', installment: 2, amount_cents: 1250 },
+      ],
+    }),
+  );
+  await page.goto(`/app/narudzbe/${fixtureOrders[0].id}`);
+  const img = page.getByRole('img', {
+    name: 'Barkod za uplatu s automatski popunjenim iznosom',
+    exact: true,
+  });
+  await expect(img).toBeVisible();
+  await expect(page.locator('.generated-payment-barcode')).toContainText('12,51');
+  const first = await img.getAttribute('src');
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(
+    testInfo.outputPath('payment-barcode-first.png'),
+    Buffer.from(first!.split(',')[1], 'base64'),
+  );
+  final = true;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'IBAN 2. uplata · nakon izrade' })).toBeVisible();
+  await expect(img).toBeVisible();
+  await expect(page.locator('.generated-payment-barcode')).toContainText('12,50');
+  const second = await img.getAttribute('src');
+  expect(second).not.toBe(first);
+  await writeFile(
+    testInfo.outputPath('payment-barcode-second.png'),
+    Buffer.from(second!.split(',')[1], 'base64'),
+  );
 });

@@ -1,3 +1,4 @@
+import { paymentDescription } from '../_shared/payment-description.ts';
 import { normalizeAppUrl } from '../_shared/app-url.ts';
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
 import { stripe } from '../_shared/stripe.ts';
@@ -16,7 +17,7 @@ serve(async (req) => {
   const order = await checked(
     db
       .from('orders')
-      .select('payment_method,payment_model')
+      .select('payment_method,payment_model,title')
       .eq('id', body.order_id)
       .eq('user_id', u.id)
       .single(),
@@ -34,13 +35,24 @@ serve(async (req) => {
       409,
     );
   }
+  const items = await checked(
+    db
+      .from('order_items')
+      .select('name,variant_name,quantity')
+      .eq('order_id', body.order_id)
+      .order('name'),
+  );
+  const description = paymentDescription(items || [], order.title);
   const session = await provider.checkout.sessions.create(
     {
       mode: 'payment',
       payment_method_types: order.payment_method === 'paypal' ? ['paypal'] : ['card'],
       client_reference_id: payment.id,
       metadata: { payment_id: payment.id },
-      payment_intent_data: { metadata: { payment_id: payment.id } },
+      payment_intent_data: {
+        description: Array.from(description).slice(0, 1000).join(''),
+        metadata: { payment_id: payment.id },
+      },
       line_items: [
         {
           quantity: 1,
@@ -48,7 +60,7 @@ serve(async (req) => {
             currency: 'eur',
             unit_amount: payment.amount_cents,
             product_data: {
-              name: `FormaPoint – ${order.payment_model === 'full' ? 'jednokratna uplata' : `${payment.installment}. uplata`}`,
+              name: Array.from(description).slice(0, 240).join(''),
             },
           },
         },

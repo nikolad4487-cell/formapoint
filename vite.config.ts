@@ -9,6 +9,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('/@bwip-js/')) return 'payment-barcode';
             if (id.includes('@supabase')) return 'supabase';
             if (id.includes('zod') || id.includes('react-hook-form') || id.includes('@hookform'))
               return 'forms';

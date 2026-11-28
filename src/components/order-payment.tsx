@@ -1,3 +1,9 @@
+import {
+  paymentDescription,
+  paymentReferenceHint,
+  type PaymentLine,
+} from '../../supabase/functions/_shared/payment-description.ts';
+import { PaymentBarcode } from './payment-barcode';
 import { AircashBarcode } from './aircash-barcode';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,6 +24,8 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
     { order_id: order.id },
     'installment',
   );
+  const items = useRows<PaymentLine>('order_items', { order_id: order.id }, 'name');
+  const description = items.isSuccess ? paymentDescription(items.data || [], order.title) : '';
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -86,13 +94,8 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             <dd>{current ? money(current.amount_cents) : 'Provjera iznosa…'}</dd>
             <dt>Opis plaćanja</dt>
             <dd>
-              {aircash && order.aircash_instructions?.reference
-                ? `${order.aircash_instructions.reference} / `
-                : ''}
-              {order.number} /{' '}
-              {split
-                ? `${order.status === 'final_pending' ? '2' : '1'}. uplata`
-                : 'jednokratna uplata'}
+              <span>{description || 'Učitavam naziv usluge…'}</span>
+              <small className="payment-reference-hint">{paymentReferenceHint}</small>
             </dd>
           </dl>
           <p>
@@ -112,16 +115,30 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
               upišite ga u opis plaćanja.
             </p>
           )}
-          {aircash && order.aircash_instructions?.barcode_path && (
-            <section>
-              <h4>Uplata skeniranjem barkoda</h4>
-              <AircashBarcode path={order.aircash_instructions.barcode_path} />
-              <p>
-                Prije potvrde uplate provjerite IBAN, obavezni poziv na broj i iznos naveden uz ovu
-                uplatu.
-              </p>
-            </section>
-          )}
+          {current &&
+          description &&
+          (aircash ? order.aircash_instructions?.iban : order.bank_instructions?.iban) ? (
+            <PaymentBarcode
+              data={{
+                amountCents: current.amount_cents,
+                recipient:
+                  (aircash
+                    ? order.aircash_instructions?.bank_recipient ||
+                      order.aircash_instructions?.recipient
+                    : order.bank_instructions?.recipient) || '',
+                iban:
+                  (aircash ? order.aircash_instructions?.iban : order.bank_instructions?.iban) ||
+                  '',
+                model: aircash ? order.aircash_instructions?.model : 'HR99',
+                reference: aircash ? order.aircash_instructions?.reference : '',
+                description,
+              }}
+              filename={`${order.number}-${current.installment}.png`}
+              backupPath={aircash ? order.aircash_instructions?.barcode_path : null}
+            />
+          ) : aircash && order.aircash_instructions?.barcode_path ? (
+            <AircashBarcode path={order.aircash_instructions.barcode_path} />
+          ) : null}
           {!admin && <ChangePaymentMethod order={order} />}
           {admin && (
             <Button type="button" disabled={!current || busy} onClick={() => setOpen(true)}>
@@ -198,6 +215,11 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             se prikazuje kada ga podržavaju uređaj i kartica; dostupno je i plaćanje karticom.
           </p>
         )}
+        <p>
+          <strong>Opis plaćanja: </strong>
+          {description || 'Učitavam naziv usluge…'}
+          <small className="payment-reference-hint">{paymentReferenceHint}</small>
+        </p>
         <ChangePaymentMethod order={order} />
         {enabled && (
           <Button
