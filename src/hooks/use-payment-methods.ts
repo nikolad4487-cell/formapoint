@@ -4,7 +4,7 @@ export interface PaymentMethod {
   id: string;
   code: string;
   name: string;
-  provider: 'stripe' | 'bank' | 'unconnected';
+  provider: 'stripe' | 'bank' | 'aircash' | 'unconnected';
   enabled: boolean;
   verified: boolean;
   icon_url: string | null;
@@ -15,6 +15,7 @@ export const stripeMethods = [
   ['mastercard', 'Mastercard'],
   ['apple_pay', 'Apple Pay'],
   ['google_pay', 'Google Pay'],
+  ['paypal', 'PayPal'],
 ] as const;
 export function usePublicPaymentMethods() {
   return useQuery({
@@ -34,6 +35,7 @@ export function usePublicPaymentMethods() {
         (m) =>
           m.enabled &&
           ((m.provider === 'bank' && m.code === 'iban') ||
+            (m.provider === 'aircash' && m.code === 'aircash') ||
             (m.provider === 'stripe' &&
               stripeMethods.some(([code]) => code === m.code) &&
               (['visa', 'mastercard'].includes(m.code) || m.verified))),

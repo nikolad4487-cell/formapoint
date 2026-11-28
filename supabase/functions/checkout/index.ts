@@ -11,8 +11,17 @@ serve(async (req) => {
   const db = admin();
   await checked(db.rpc('rate_limit', { k: `checkout:${u.id}`, max_hits: 20, seconds: 60 }));
   const payment = await checked(
-    db.rpc('reserve_payment', { p_order: body.order_id, p_user: u.id }),
+    db.rpc('reserve_checkout_payment', { p_order: body.order_id, p_user: u.id }),
   );
+  const order = await checked(
+    db
+      .from('orders')
+      .select('payment_method,payment_model')
+      .eq('id', body.order_id)
+      .eq('user_id', u.id)
+      .single(),
+  );
+  if (!order) throw new Error('Narudžba nije dostupna za plaćanje');
   if (payment.provider_session_id) {
     const existing = await provider.checkout.sessions.retrieve(payment.provider_session_id);
     if (existing.status === 'open' && existing.url) return json(req, { url: existing.url });
@@ -28,7 +37,7 @@ serve(async (req) => {
   const session = await provider.checkout.sessions.create(
     {
       mode: 'payment',
-      payment_method_types: ['card'],
+      payment_method_types: order.payment_method === 'paypal' ? ['paypal'] : ['card'],
       client_reference_id: payment.id,
       metadata: { payment_id: payment.id },
       payment_intent_data: { metadata: { payment_id: payment.id } },
@@ -39,7 +48,7 @@ serve(async (req) => {
             currency: 'eur',
             unit_amount: payment.amount_cents,
             product_data: {
-              name: `FormaPoint – ${payment.installment === 1 ? 'početna' : 'završna'} uplata`,
+              name: `FormaPoint – ${order.payment_model === 'full' ? 'jednokratna uplata' : `${payment.installment}. uplata`}`,
             },
           },
         },

@@ -24,19 +24,22 @@ export function PaymentMethodManager() {
     method.provider === 'unconnected' &&
     /^(iban|iban uplata|uplata na iban|bankovna uplata)$/i.test(method.name.trim());
   async function toggle(method: PaymentMethod) {
-    if (method.provider === 'bank') {
+    if (['bank', 'aircash'].includes(method.provider)) {
       setBusy(method.id);
       await action(async () => {
-        const { error } = await requireDb().rpc('configure_bank_method', {
-          p_enabled: !method.enabled,
-        });
+        const { error } = await requireDb().rpc(
+          method.provider === 'aircash' ? 'configure_aircash_method' : 'configure_bank_method',
+          {
+            p_enabled: !method.enabled,
+          },
+        );
         if (error) throw new Error(error.message);
         await refresh();
       });
       setBusy('');
       return;
     }
-    if (!method.enabled && ['apple_pay', 'google_pay'].includes(method.code)) {
+    if (!method.enabled && ['apple_pay', 'google_pay', 'paypal'].includes(method.code)) {
       setApproved(false);
       setConfirming(method);
       return;
@@ -139,30 +142,44 @@ export function PaymentMethodManager() {
             <div className="payment-method-heading">
               <strong>{method.name}</strong>
               <span className="badge">
-                {method.provider === 'bank'
+                {method.provider === 'aircash'
                   ? method.enabled
-                    ? 'IBAN plaćanje uključeno'
-                    : 'IBAN plaćanje isključeno'
-                  : legacyBank(method)
-                    ? 'Potrebno je povezati IBAN'
-                    : method.provider === 'unconnected'
-                      ? 'Nije povezana s naplatom'
-                      : method.enabled
-                        ? 'Prikazuje se uz aktivan Stripe'
-                        : 'Skriveno'}
+                    ? 'Aircash plaćanje uključeno'
+                    : 'Aircash plaćanje isključeno'
+                  : method.provider === 'bank'
+                    ? method.enabled
+                      ? 'IBAN plaćanje uključeno'
+                      : 'IBAN plaćanje isključeno'
+                    : legacyBank(method)
+                      ? 'Potrebno je povezati IBAN'
+                      : method.provider === 'unconnected'
+                        ? 'Nije povezana s naplatom'
+                        : method.enabled
+                          ? 'Prikazuje se uz aktivan Stripe'
+                          : 'Skriveno'}
               </span>
             </div>
             <p>
-              {method.provider === 'bank'
-                ? 'Bankovna uplata na spremljeni IBAN. Uključivanje i skrivanje mijenjaju i glavnu IBAN postavku. Primljene uplate potvrđujete nakon provjere bankovnog izvoda.'
-                : legacyBank(method)
-                  ? 'Vaša IBAN ikona je spremljena. Primijenite nadogradnju 011 kako bi se ova kartica povezala s bankovnom uplatom.'
-                  : method.provider === 'unconnected'
-                    ? 'Ovo je pripremljena oznaka i ikona. Naplata ovom metodom još nije integrirana.'
-                    : ['apple_pay', 'google_pay'].includes(method.code)
-                      ? 'Novčanik kroz Stripe Checkout. Dostupnost ovisi i o uređaju kupca.'
-                      : 'Oznaka podržane kartice. Uklanjanje oznake ne blokira karticu u Stripeu.'}
+              {method.provider === 'aircash'
+                ? 'Ručna Aircash uplata na spremljene podatke. Potvrđujete stvarno primljene transakcije uz narudžbu.'
+                : method.code === 'paypal' && method.provider === 'stripe'
+                  ? 'PayPal naplata kroz Stripe Checkout. Najprije povežite PayPal račun u Stripe postavkama, zatim uključite metodu ovdje.'
+                  : method.provider === 'bank'
+                    ? 'Bankovna uplata na spremljeni IBAN. Uključivanje i skrivanje mijenjaju i glavnu IBAN postavku. Primljene uplate potvrđujete nakon provjere bankovnog izvoda.'
+                    : legacyBank(method)
+                      ? 'Vaša IBAN ikona je spremljena. Primijenite nadogradnju 011 kako bi se ova kartica povezala s bankovnom uplatom.'
+                      : method.provider === 'unconnected'
+                        ? 'Ovo je pripremljena oznaka i ikona. Naplata ovom metodom još nije integrirana.'
+                        : ['apple_pay', 'google_pay', 'paypal'].includes(method.code)
+                          ? 'Novčanik kroz Stripe Checkout. Dostupnost ovisi i o uređaju kupca.'
+                          : 'Oznaka podržane kartice. Uklanjanje oznake ne blokira karticu u Stripeu.'}
             </p>
+            {method.provider === 'unconnected' &&
+              /^(aircash|paypal)$/i.test(method.name.trim()) && (
+                <a className="text-link" href="/migracije/202611280022_aircash_paypal.sql" download>
+                  Povezivanje Aircasha i PayPala — SQL nadogradnja 022
+                </a>
+              )}
             {legacyBank(method) && (
               <a className="text-link" href="/migracije/202610250011_bank_method.sql" download>
                 Preuzmi SQL nadogradnju 011 za IBAN
@@ -225,7 +242,7 @@ export function PaymentMethodManager() {
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={Boolean(busy) || !['stripe', 'bank'].includes(method.provider)}
+                disabled={Boolean(busy) || !['stripe', 'bank', 'aircash'].includes(method.provider)}
                 onClick={() => void toggle(method)}
               >
                 {method.enabled ? 'Sakrij kupcima' : 'Prikaži kupcima'}
@@ -281,6 +298,15 @@ export function PaymentMethodManager() {
                 await refresh();
                 return;
               }
+              if (selection === 'aircash') {
+                const { error } = await requireDb().rpc('configure_aircash_method', {
+                  p_enabled: false,
+                });
+                if (error)
+                  throw new Error('Najprije primijenite SQL nadogradnju 022 za Aircash i PayPal.');
+                await refresh();
+                return;
+              }
               const known = stripeMethods.find(([code]) => code === selection);
               const values = known
                 ? {
@@ -317,6 +343,9 @@ export function PaymentMethodManager() {
                 ))}
               {!q.data?.some((m) => m.code === 'iban') && (
                 <option value="iban">IBAN — bankovna uplata</option>
+              )}
+              {!q.data?.some((m) => m.code === 'aircash') && (
+                <option value="aircash">Aircash — ručna uplata</option>
               )}
               <option value="custom">Druga metoda — priprema</option>
             </select>
@@ -357,7 +386,11 @@ export function PaymentMethodManager() {
         onOpenChange={() => setConfirming(null)}
         title={`Prikazati ${confirming?.name || 'novčanik'} kupcima?`}
       >
-        <p>Stripe prikazuje novčanik samo kada su račun, uređaj i kartica kupca podržani.</p>
+        <p>
+          {confirming?.code === 'paypal'
+            ? 'U Stripe → Settings → Payment methods → PayPal povežite svoj PayPal račun i provjerite testnu naplatu. Ovaj prekidač sam ne povezuje račune.'
+            : 'Stripe prikazuje novčanik samo kada su račun, uređaj i kartica kupca podržani.'}
+        </p>
         <label className="checkbox">
           <input
             type="checkbox"
@@ -394,9 +427,13 @@ export function PaymentMethodManager() {
         title="Ukloniti način plaćanja iz prikaza?"
       >
         <p>
-          {deleting?.provider === 'bank'
-            ? 'Uklanjanje IBAN kartice isključuje IBAN za nove narudžbe. Postojeće narudžbe, upute za uplatu i potvrđene uplate ostaju sačuvane.'
-            : 'Uklanja se spremljeni naziv i ikona iz popisa aplikacije. Za promjenu naplate na Stripe računu koristite Stripe Dashboard ili glavni prekidač naplate.'}
+          {deleting?.code === 'paypal' && deleting.provider === 'stripe'
+            ? 'Uklanjanje isključuje PayPal naplatu u aplikaciji. Povezanost računa u Stripeu ostaje sačuvana.'
+            : deleting?.provider === 'aircash'
+              ? 'Uklanjanje Aircasha isključuje ovu metodu za nove narudžbe. Postojeće upute i potvrđene uplate ostaju sačuvane.'
+              : deleting?.provider === 'bank'
+                ? 'Uklanjanje IBAN kartice isključuje IBAN za nove narudžbe. Postojeće narudžbe, upute za uplatu i potvrđene uplate ostaju sačuvane.'
+                : 'Uklanja se spremljeni naziv i ikona iz popisa aplikacije. Za promjenu naplate na Stripe računu koristite Stripe Dashboard ili glavni prekidač naplate.'}
         </p>
         <Button
           type="button"

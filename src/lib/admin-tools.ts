@@ -4,6 +4,7 @@ export interface SiteSettings {
   platform_name?: string;
   stripe_enabled: boolean;
   bank_enabled?: boolean;
+  aircash_enabled?: boolean;
   maintenance: boolean;
   contact_phone?: string | null;
   public_contact_email?: string | null;
@@ -27,6 +28,9 @@ export interface BusinessSettings {
   payment_recipient?: string | null;
   iban?: string | null;
   bank_name?: string | null;
+  aircash_recipient?: string | null;
+  aircash_phone?: string | null;
+  aircash_instructions?: string | null;
   payment_phone?: string | null;
   created_at: string;
 }
@@ -145,6 +149,14 @@ export function validIban(input: string) {
   return remainder === 1;
 }
 export const businessSchema = z.object({
+  aircash_recipient: z.string().trim().max(200).default(''),
+  aircash_phone: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((v) => !v || /^\+?[0-9 ()/-]{7,40}$/.test(v), 'Unesite ispravan Aircash broj telefona.')
+    .default(''),
+  aircash_instructions: z.string().trim().max(2000).default(''),
   legal_name: z.string().trim().max(200),
   address: z.string().trim().max(300),
   contact_email: email,

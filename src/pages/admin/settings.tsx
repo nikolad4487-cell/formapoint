@@ -115,6 +115,16 @@ export function PlatformSettings() {
         if (error) throw error;
       } else {
         const values = parsed(businessSchema, {
+          aircash_recipient: data.has('aircash_recipient')
+            ? field(data, 'aircash_recipient')
+            : business?.aircash_recipient || '',
+          aircash_phone: data.has('aircash_phone')
+            ? field(data, 'aircash_phone')
+            : business?.aircash_phone || '',
+          aircash_instructions: data.has('aircash_instructions')
+            ? field(data, 'aircash_instructions')
+            : business?.aircash_instructions || '',
+
           legal_name: data.has('legal_name')
             ? field(data, 'legal_name')
             : business?.legal_name || '',
@@ -129,18 +139,23 @@ export function PlatformSettings() {
             tab === 'email'
               ? field(data, 'notification_email')
               : business?.notification_email || '',
-          payment_recipient:
-            tab === 'payments'
-              ? field(data, 'payment_recipient')
-              : business?.payment_recipient || '',
-          iban: tab === 'payments' ? field(data, 'iban') : business?.iban || '',
-          bank_name: tab === 'payments' ? field(data, 'bank_name') : business?.bank_name || '',
-          payment_phone:
-            tab === 'payments' ? field(data, 'payment_phone') : business?.payment_phone || '',
+          payment_recipient: data.has('payment_recipient')
+            ? field(data, 'payment_recipient')
+            : business?.payment_recipient || '',
+          iban: data.has('iban') ? field(data, 'iban') : business?.iban || '',
+          bank_name: data.has('bank_name') ? field(data, 'bank_name') : business?.bank_name || '',
+          payment_phone: data.has('payment_phone')
+            ? field(data, 'payment_phone')
+            : business?.payment_phone || '',
         });
         const payload = Object.fromEntries(
           Object.entries(values).map(([k, v]) => [k, nullable(v)]),
         );
+        if (business?.aircash_recipient === undefined) {
+          delete payload.aircash_recipient;
+          delete payload.aircash_phone;
+          delete payload.aircash_instructions;
+        }
         const { error } = await requireDb()
           .from('business_settings')
           .update(payload)
@@ -341,6 +356,64 @@ export function PlatformSettings() {
                     <Button disabled={busy || !expanded}>Spremi podatke za uplatu</Button>
                   </form>
                   <div className="payment-settings-stack">
+                    <form
+                      className="panel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save(e.currentTarget, 'business');
+                      }}
+                    >
+                      <h2>Podaci za Aircash uplatu</h2>
+                      {business.aircash_recipient === undefined ? (
+                        <p>
+                          Za Aircash i PayPal primijenite{' '}
+                          <a
+                            className="text-link"
+                            href="/migracije/202611280022_aircash_paypal.sql"
+                            download
+                          >
+                            SQL nadogradnju 022
+                          </a>
+                          .
+                        </p>
+                      ) : (
+                        <>
+                          <label>
+                            Primatelj Aircash uplate
+                            <input
+                              name="aircash_recipient"
+                              defaultValue={business.aircash_recipient || ''}
+                              maxLength={200}
+                            />
+                          </label>
+                          <label>
+                            Aircash broj telefona
+                            <input
+                              name="aircash_phone"
+                              type="tel"
+                              defaultValue={business.aircash_phone || ''}
+                              maxLength={40}
+                              placeholder="+385…"
+                            />
+                          </label>
+                          <label>
+                            Upute za Aircash uplatu
+                            <textarea
+                              name="aircash_instructions"
+                              defaultValue={business.aircash_instructions || ''}
+                              maxLength={2000}
+                            />
+                          </label>
+                          <p>
+                            Kupac dobiva spremljene podatke uz narudžbu. Primljenu uplatu
+                            potvrđujete nakon provjere Aircash transakcije. Nakon spremanja
+                            uključite Aircash u popisu načina plaćanja.
+                          </p>
+                          <Button disabled={busy || !expanded}>Spremi Aircash podatke</Button>
+                        </>
+                      )}
+                    </form>
+
                     <form
                       className="panel"
                       onSubmit={(e) => {

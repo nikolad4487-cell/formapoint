@@ -20,7 +20,9 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const bank = order.payment_method === 'bank';
+  const aircash = order.payment_method === 'aircash';
+  const bank = order.payment_method === 'bank' || aircash;
+  const methodName = aircash ? 'Aircash' : 'IBAN';
   const split = order.payment_model === 'split';
   const pending = ['deposit_pending', 'final_pending'].includes(order.status);
   const current = installments.data?.find(
@@ -34,17 +36,30 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
           <h3>
             {split
               ? order.status === 'final_pending'
-                ? 'IBAN 2. uplata · nakon izrade'
-                : 'IBAN 1. uplata · prije izrade'
-              : 'IBAN uplata · jednokratno'}
+                ? `${methodName} 2. uplata · nakon izrade`
+                : `${methodName} 1. uplata · prije izrade`
+              : `${methodName} uplata · jednokratno`}
           </h3>
           <dl>
             <dt>Primatelj</dt>
-            <dd>{order.bank_instructions?.recipient || 'Obratite se podršci'}</dd>
-            <dt>IBAN</dt>
-            <dd>{order.bank_instructions?.iban}</dd>
-            <dt>Banka</dt>
-            <dd>{order.bank_instructions?.bank || '—'}</dd>
+            <dd>
+              {(aircash
+                ? order.aircash_instructions?.recipient
+                : order.bank_instructions?.recipient) || 'Obratite se podršci'}
+            </dd>
+            {aircash ? (
+              <>
+                <dt>Aircash broj telefona</dt>
+                <dd>{order.aircash_instructions?.phone}</dd>
+              </>
+            ) : (
+              <>
+                <dt>IBAN</dt>
+                <dd>{order.bank_instructions?.iban}</dd>
+                <dt>Banka</dt>
+                <dd>{order.bank_instructions?.bank || '—'}</dd>
+              </>
+            )}
             <dt>Iznos za uplatu</dt>
             <dd>{current ? money(current.amount_cents) : 'Provjera iznosa…'}</dd>
             <dt>Opis plaćanja</dt>
@@ -56,15 +71,20 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             </dd>
           </dl>
           <p>
-            Uplata se evidentira nakon provjere bankovnog izvoda.{' '}
+            {aircash
+              ? 'Uplata se evidentira nakon provjere Aircash transakcije.'
+              : 'Uplata se evidentira nakon provjere bankovnog izvoda.'}{' '}
             {split
               ? 'Izrada počinje nakon prve uplate, a završne datoteke isporučuju se nakon cijele uplate.'
               : 'Izrada počinje nakon potvrde jednokratne uplate.'}
           </p>
+          {aircash && order.aircash_instructions?.instructions && (
+            <p>{order.aircash_instructions.instructions}</p>
+          )}
           {!admin && <ChangePaymentMethod order={order} />}
           {admin && (
             <Button type="button" disabled={!current || busy} onClick={() => setOpen(true)}>
-              Evidentiraj primljenu IBAN uplatu
+              Evidentiraj primljenu {methodName} uplatu
             </Button>
           )}
           <ConfirmationDialog
@@ -72,11 +92,15 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
             onOpenChange={(v) => {
               if (!busy) setOpen(v);
             }}
-            title="Potvrdi primljenu bankovnu uplatu"
+            title={
+              aircash ? 'Potvrdi primljenu Aircash uplatu' : 'Potvrdi primljenu bankovnu uplatu'
+            }
           >
             <p>
-              Provjerite da je novac stvarno zaprimljen na bankovnom izvodu. Ova potvrda mijenja
-              plaćeni iznos i status narudžbe.
+              {aircash
+                ? 'Provjerite da je novac stvarno zaprimljen u Aircash evidenciji transakcija.'
+                : 'Provjerite da je novac stvarno zaprimljen na bankovnom izvodu.'}{' '}
+              Ova potvrda mijenja plaćeni iznos i status narudžbe.
             </p>
             <form
               onSubmit={async (e) => {
@@ -84,14 +108,14 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
                 const form = new FormData(e.currentTarget);
                 setBusy(true);
                 try {
-                  await rpc('confirm_bank_payment', {
+                  await rpc(aircash ? 'confirm_aircash_payment' : 'confirm_bank_payment', {
                     p_order: order.id,
                     p_amount: eurosToCents(String(form.get('amount')), 1),
                     p_reference: String(form.get('reference')),
                   });
                   setOpen(false);
                   await cache.invalidateQueries();
-                  toast.success('Bankovna uplata je evidentirana.');
+                  toast.success(`${methodName} uplata je evidentirana.`);
                 } catch (error) {
                   toast.error(error instanceof Error ? error.message : 'Potvrda nije uspjela.');
                 } finally {
@@ -100,11 +124,13 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
               }}
             >
               <label>
-                Iznos primljen na račun (€)
+                {aircash ? 'Iznos primljen na Aircash (€)' : 'Iznos primljen na račun (€)'}
                 <EuroInput name="amount" defaultCents={current?.amount_cents} required />
               </label>
               <label>
-                Jedinstvena referenca transakcije s bankovnog izvoda
+                {aircash
+                  ? 'Jedinstvena referenca Aircash transakcije'
+                  : 'Jedinstvena referenca transakcije s bankovnog izvoda'}
                 <input name="reference" required minLength={6} maxLength={150} />
               </label>
               <Button variant="destructive" disabled={busy}>
@@ -149,7 +175,11 @@ export function OrderPayment({ order, admin = false }: { order: Order; admin?: b
               }
             }}
           >
-            {busy ? 'Otvaranje…' : 'Plati putem Stripea'}
+            {busy
+              ? 'Otvaranje…'
+              : order.payment_method === 'paypal'
+                ? 'Plati PayPalom'
+                : 'Plati putem Stripea'}
           </Button>
         )}
       </div>
@@ -197,10 +227,15 @@ function ChangePaymentMethod({ order }: { order: Order }) {
             {[
               ['card', 'Kartica'],
               ['bank', 'IBAN'],
+              ['aircash', 'Aircash'],
+              ['paypal', 'PayPal'],
               ['google_pay', 'Google Pay'],
               ['apple_pay', 'Apple Pay'],
             ]
-              .filter(([key]) => order.payment_model !== 'split' || ['card', 'bank'].includes(key))
+              .filter(
+                ([key]) =>
+                  order.payment_model !== 'split' || ['card', 'bank', 'aircash'].includes(key),
+              )
               .map(([key, label]) => (
                 <option key={key} value={key} disabled={!options.data?.[key]}>
                   {label}

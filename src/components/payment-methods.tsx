@@ -36,6 +36,7 @@ export function PaymentMethods({ compact = false }: { compact?: boolean }) {
       : methods.data || []
   ).filter((m) => m.provider === 'stripe');
   const bankMethod = methods.data?.find((m) => m.provider === 'bank' && m.code === 'iban');
+  const aircashMethod = methods.data?.find((m) => m.provider === 'aircash' && m.code === 'aircash');
   const active = configured && q.data === true;
   return (
     <section
@@ -111,6 +112,24 @@ export function PaymentMethods({ compact = false }: { compact?: boolean }) {
           </span>
         </div>
       </Link>
+      {site?.aircash_enabled && !site.maintenance && aircashMethod && (
+        <div className="payment-method-tile enabled">
+          <span className="method-symbol">
+            {aircashMethod.icon_url ? (
+              <img className="checkout-method-icon" src={aircashMethod.icon_url} alt="Aircash" />
+            ) : (
+              <CreditCard size={26} />
+            )}
+          </span>
+          <div>
+            <strong>Aircash uplata</strong>
+            <p>
+              Uplata prema podacima uz narudžbu. Administrator potvrđuje stvarno primljenu
+              transakciju.
+            </p>
+          </div>
+        </div>
+      )}
       {site?.bank_enabled && !site.maintenance && (
         <div className="payment-method-tile enabled">
           <span className="method-symbol">

@@ -48,8 +48,13 @@ try {
   for (const file of readdirSync('supabase/migrations')
     .filter((x) => x.endsWith('.sql'))
     .sort()) {
-    // The owner IDs used by 021 are created by scheduled-prices.sql below.
-    if (file === '202611230021_scheduled_package_prices.sql') continue;
+    // Owner IDs for 021 are created below; 022 must follow 021.
+    if (
+      ['202611230021_scheduled_package_prices.sql', '202611280022_aircash_paypal.sql'].includes(
+        file,
+      )
+    )
+      continue;
     if (file === '202610240008_payment_methods.sql')
       sql(
         `update public.site_settings set payment_icons='${JSON.stringify({ visa: 'https://example.invalid/previous-visa.png', keks: 'https://example.invalid/old-keks.png' })}'::jsonb;`,
@@ -137,7 +142,15 @@ try {
         '\n' +
         readFileSync('public/migracije/202611230021_scheduled_package_prices.sql', 'utf8') +
         '\n' +
-        readFileSync('tests/scheduled-package-prices.sql', 'utf8'),
+        readFileSync('tests/scheduled-package-prices.sql', 'utf8') +
+        '\n' +
+        `insert into public.payment_methods(id,code,name,provider,icon_url)values('b2200000-0000-4000-8000-000000000099','custom_old_paypal','PayPal','unconnected','https://example.invalid/original-paypal.png');` +
+        '\n' +
+        readFileSync('public/migracije/202611280022_aircash_paypal.sql', 'utf8') +
+        '\n' +
+        readFileSync('public/migracije/202611280022_aircash_paypal.sql', 'utf8') +
+        '\n' +
+        readFileSync('tests/aircash-paypal.sql', 'utf8'),
     ),
   );
   // Dva različita kupona izbjegavaju serijalizaciju samo na retku istog kupona.

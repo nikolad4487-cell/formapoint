@@ -6,6 +6,7 @@ Deno.test(
       originalFetch = globalThis.fetch;
     let handler: (req: Request) => Promise<Response>;
     let reservations = 0;
+    let checkoutMethod = 'card';
     let sessionForm: URLSearchParams | null = null;
     const orderId = '11111111-1111-4111-8111-111111111111';
     for (const [key, value] of Object.entries({
@@ -34,8 +35,10 @@ Deno.test(
           role: 'authenticated',
           email: 'test@example.invalid',
         });
+      if (url.pathname === '/rest/v1/orders')
+        return json({ payment_method: checkoutMethod, payment_model: 'full' });
       if (url.pathname === '/rest/v1/rpc/rate_limit') return json(null);
-      if (url.pathname === '/rest/v1/rpc/reserve_payment') {
+      if (url.pathname === '/rest/v1/rpc/reserve_checkout_payment') {
         reservations++;
         return json({
           id: '22222222-2222-4222-8222-222222222222',
@@ -58,6 +61,31 @@ Deno.test(
     };
     try {
       await import('../checkout/index.ts');
+      await t.step('PayPal otvara isključivo PayPal metodu, kartica ostaje kartica', async () => {
+        for (const method of ['paypal', 'card']) {
+          checkoutMethod = method;
+          const response = await handler!(
+            new Request('https://test.supabase.invalid/functions/v1/checkout', {
+              method: 'POST',
+              headers: {
+                authorization: 'Bearer fixture',
+                origin: 'https://www.formapoint.online',
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ order_id: orderId }),
+            }),
+          );
+          assert.equal(response.status, 200);
+          assert.equal(sessionForm!.get('payment_method_types[0]'), method);
+          assert.match(
+            sessionForm!.get('line_items[0][price_data][product_data][name]')!,
+            /jednokratna uplata/,
+          );
+        }
+        checkoutMethod = 'card';
+        reservations = 0;
+      });
+
       await t.step('OPTIONS dopušta obje stvarne domene i ne pokreće naplatu', async () => {
         for (const origin of ['https://www.formapoint.online', 'https://formapoint.online']) {
           const response = await handler(

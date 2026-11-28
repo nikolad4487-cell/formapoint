@@ -27,7 +27,7 @@ export interface CartPrice {
   split: boolean;
   count: number;
 }
-type Options = Record<'card' | 'bank' | 'google_pay' | 'apple_pay', boolean>;
+type Options = Record<'card' | 'bank' | 'google_pay' | 'apple_pay' | 'aircash' | 'paypal', boolean>;
 const choices = [
   { id: 'card_full', method: 'card', model: 'full', label: 'Kartica - jednokratno' },
   {
@@ -36,6 +36,14 @@ const choices = [
     model: 'split',
     label: 'Kartica - 2 rate (50% prije/50% poslije izrade)',
   },
+  { id: 'aircash_full', method: 'aircash', model: 'full', label: 'Aircash - jednokratno' },
+  {
+    id: 'aircash_split',
+    method: 'aircash',
+    model: 'split',
+    label: 'Aircash - 2 rate (50% prije/50% poslije izrade)',
+  },
+  { id: 'paypal', method: 'paypal', model: 'full', label: 'PayPal' },
   { id: 'google_pay', method: 'google_pay', model: 'full', label: 'Google Pay' },
   { id: 'apple_pay', method: 'apple_pay', model: 'full', label: 'Apple Pay' },
   { id: 'bank_full', method: 'bank', model: 'full', label: 'IBAN - jednokratno' },
@@ -306,7 +314,7 @@ export function CartPage() {
           'Narudžba je spremljena, ali dio datoteka nije prenesen. Dodajte ih u detaljima narudžbe.',
         );
       navigate(`/app/narudzbe/${id}`);
-      if (chosen.method !== 'bank') {
+      if (!['bank', 'aircash'].includes(chosen.method)) {
         const { url } = await invoke<{ url: string }>('checkout', { order_id: id });
         if (!url.startsWith('https://checkout.stripe.com/'))
           throw new Error('Neočekivana adresa naplate.');
@@ -568,7 +576,7 @@ export function CartPage() {
                               disabled={busy}
                               onChange={() =>
                                 setSelection(
-                                  `${['card', 'bank'].includes(chosen.method) ? chosen.method : 'card'}_${model}`,
+                                  `${['card', 'bank', 'aircash'].includes(chosen.method) ? chosen.method : 'card'}_${model}`,
                                 )
                               }
                             />
@@ -592,17 +600,23 @@ export function CartPage() {
                   <section className="panel">
                     <fieldset className="payment-models checkout-methods">
                       <legend>Odaberite način plaćanja</legend>
-                      {(['card', 'google_pay', 'apple_pay', 'bank'] as const)
+                      {(['card', 'google_pay', 'apple_pay', 'bank', 'aircash', 'paypal'] as const)
+                        .filter(
+                          (method) =>
+                            (method !== 'aircash' && method !== 'paypal') ||
+                            options.data?.[method] !== undefined,
+                        )
                         .filter((method) => !cardFullCoupon || method === 'card')
                         .map((method) => {
                           const c = choices.find(
                             (choice) =>
                               choice.method === method &&
                               (choice.model === chosen.model ||
-                                ['google_pay', 'apple_pay'].includes(method)),
+                                ['google_pay', 'apple_pay', 'paypal'].includes(method)),
                           )!;
                           const supportedModel = !(
-                            ['google_pay', 'apple_pay'].includes(method) && chosen.model === 'split'
+                            ['google_pay', 'apple_pay', 'paypal'].includes(method) &&
+                            chosen.model === 'split'
                           );
                           return (
                             <label
@@ -647,7 +661,10 @@ export function CartPage() {
                       Google Pay i Apple Pay dostupni su na podržanim uređajima i preglednicima na
                       Stripe stranici naplate. Ako novčanik nije dostupan, možete platiti karticom.
                     </p>
-                    <p>Uplatu na IBAN potvrđuje administrator nakon provjere bankovnog izvoda.</p>
+                    <p>
+                      Uplatu na IBAN ili Aircash potvrđuje administrator nakon provjere stvarno
+                      primljene transakcije.
+                    </p>
                   </section>
                 </>
               )}
@@ -794,8 +811,8 @@ export function CartPage() {
                       ? 'Nastavi na narudžbu'
                       : step === 1
                         ? 'Nastavi na plaćanje'
-                        : chosen.method === 'bank'
-                          ? 'Potvrdi narudžbu za IBAN uplatu'
+                        : ['bank', 'aircash'].includes(chosen.method)
+                          ? `Potvrdi narudžbu za ${chosen.method === 'aircash' ? 'Aircash' : 'IBAN'} uplatu`
                           : 'Potvrdi i nastavi na sigurnu naplatu'}
                   <ArrowRight size={16} />
                 </Button>

@@ -70,7 +70,8 @@ export interface Order {
   total_cents: number | null;
   paid_cents: number;
   payment_model: 'full' | 'split';
-  payment_method?: 'card' | 'google_pay' | 'apple_pay' | 'bank';
+  payment_method?: 'card' | 'google_pay' | 'apple_pay' | 'bank' | 'aircash' | 'paypal';
+  aircash_instructions?: { recipient: string; phone: string; instructions?: string | null } | null;
   checkout_details?: Record<string, string>;
   bank_instructions?: { recipient: string; iban: string; bank: string | null } | null;
   due_at: string | null;

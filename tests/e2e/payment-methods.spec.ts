@@ -100,13 +100,11 @@ test('IBAN kartica uključuje bankovno plaćanje i pokazuje učitanu ikonu u nap
     ctx.fillRect(0, 0, 16, 16);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await page
-    .getByLabel('Učitaj ikonu IBAN', { exact: true })
-    .setInputFiles({
-      name: 'iban.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(source, 'base64'),
-    });
+  await page.getByLabel('Učitaj ikonu IBAN', { exact: true }).setInputFiles({
+    name: 'iban.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(source, 'base64'),
+  });
   await expect(iban.getByRole('img', { name: 'Ikona IBAN' })).toBeVisible();
   await iban.getByRole('button', { name: 'Prikaži kupcima' }).click();
   await expect(iban).toContainText('IBAN plaćanje uključeno');
@@ -154,4 +152,44 @@ test('stara prilagođena IBAN kartica nudi povezivanje uz očuvanje ikone', asyn
   await expect(
     page.getByRole('link', { name: 'Preuzmi SQL nadogradnju 011 za IBAN' }),
   ).toHaveAttribute('href', '/migracije/202610250011_bank_method.sql');
+});
+
+test('spremanje Aircash podataka čuva zasebne IBAN podatke', async ({ page }) => {
+  let business: any = {
+    id: true,
+    legal_name: 'Test',
+    address: '',
+    contact_email: '',
+    tax_status: '',
+    notification_email: '',
+    payment_recipient: 'IBAN primatelj',
+    iban: 'HR1210010051863000160',
+    bank_name: 'Postojeća banka',
+    payment_phone: '',
+    aircash_recipient: '',
+    aircash_phone: '',
+    aircash_instructions: '',
+    created_at: '2026-10-01T10:00:00Z',
+  };
+  let payload: any;
+  await page.route('**/rest/v1/business_settings*', (route) => {
+    if (route.request().method() === 'PATCH') {
+      payload = route.request().postDataJSON();
+      business = { ...business, ...payload };
+    }
+    return route.fulfill({ json: [business] });
+  });
+  await page.goto('/admin/postavke');
+  await page.getByRole('button', { name: 'Uplate i pravila' }).click();
+  await page.getByLabel('Primatelj Aircash uplate').fill('Aircash primatelj');
+  await page.getByLabel('Aircash broj telefona').fill('+385 91 123 4567');
+  await page.getByLabel('Upute za Aircash uplatu').fill('Upišite broj narudžbe.');
+  await page.getByRole('button', { name: 'Spremi Aircash podatke', exact: true }).click();
+  await expect.poll(() => payload?.aircash_recipient).toBe('Aircash primatelj');
+  expect(payload).toMatchObject({
+    iban: 'HR1210010051863000160',
+    payment_recipient: 'IBAN primatelj',
+    bank_name: 'Postojeća banka',
+    aircash_phone: '+385 91 123 4567',
+  });
 });

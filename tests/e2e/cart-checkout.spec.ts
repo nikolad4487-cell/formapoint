@@ -323,3 +323,152 @@ test('promjena cijene prije potvrde osvježava sažetak bez stvaranja narudžbe'
   await expect(page.locator('.cart-total')).toContainText('35,00');
   expect(created).toBe(0);
 });
+
+test('Aircash checkout sprema narudžbu i upute bez otvaranja Stripe naplate', async ({ page }) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/rpc/checkout_options', (route) =>
+    route.fulfill({
+      json: {
+        card: true,
+        bank: true,
+        google_pay: false,
+        apple_pay: false,
+        aircash: true,
+        paypal: true,
+      },
+    }),
+  );
+  let payload: any;
+  let onlineCalls = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/functions/v1/checkout')) onlineCalls++;
+  });
+  await page.route('**/rest/v1/rpc/checkout_cart_order', (route) => {
+    payload = route.request().postDataJSON();
+    return route.fulfill({ json: fixtureOrders[0].id });
+  });
+  await page.route('**/rest/v1/orders?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          paid_cents: 0,
+          payment_method: 'aircash',
+          payment_model: 'full',
+          aircash_instructions: {
+            recipient: 'Aircash primatelj',
+            phone: '+385 91 123 4567',
+            instructions: 'Upišite broj narudžbe.',
+          },
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/payment_installments?*', (route) =>
+    route.fulfill({ json: [{ id: 'air-i1', installment: 1, amount_cents: 2501 }] }),
+  );
+  await page.goto('/app/kosarica');
+  await details(page);
+  await page.getByRole('radio', { name: /Aircash - jednokratno/ }).check();
+  await page
+    .getByRole('button', { name: 'Potvrdi narudžbu za Aircash uplatu', exact: true })
+    .click();
+  await expect(page.locator('.bank-instructions')).toContainText('Aircash uplata · jednokratno');
+  await expect(page.locator('.bank-instructions')).toContainText('+385 91 123 4567');
+  await expect(page.locator('.bank-instructions')).toContainText('Upišite broj narudžbe.');
+  expect(payload).toMatchObject({ p_method: 'aircash', p_model: 'full' });
+  expect(onlineCalls).toBe(0);
+});
+
+test('Aircash podržava 50/50, a PayPal samo jednokratno plaćanje', async ({ page }) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/rpc/checkout_options', (route) =>
+    route.fulfill({
+      json: {
+        card: true,
+        bank: true,
+        google_pay: false,
+        apple_pay: false,
+        aircash: true,
+        paypal: true,
+      },
+    }),
+  );
+  await page.goto('/app/kosarica');
+  await details(page);
+  await expect(page.getByRole('radio', { name: /PayPal/ })).toBeEnabled();
+  await page.getByRole('radio', { name: /Plaćanje u 2 rate/ }).check();
+  await expect(page.getByRole('radio', { name: /PayPal/ })).toBeDisabled();
+  await page.getByRole('radio', { name: /Aircash - 2 rate/ }).check();
+  await expect(page.getByRole('radio', { name: /Aircash - 2 rate/ })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('administrator potvrđuje Aircash transakciju uz točan iznos i referencu', async ({ page }) => {
+  await workspaceFixture(page, { admin: true, stripe: true });
+  await page.route('**/rest/v1/orders?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...fixtureOrders[0],
+          status: 'deposit_pending',
+          paid_cents: 0,
+          payment_method: 'aircash',
+          aircash_instructions: { recipient: 'Test primatelj', phone: '+385911234567' },
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/payment_installments?*', (route) =>
+    route.fulfill({ json: [{ id: 'air-i1', installment: 1, amount_cents: 1251 }] }),
+  );
+  let saved: any;
+  await page.route('**/rest/v1/rpc/confirm_aircash_payment', (route) => {
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: 'aircash-payment-id' });
+  });
+  await page.goto(`/admin/narudzbe/${fixtureOrders[0].id}`);
+  await page
+    .getByRole('button', { name: 'Evidentiraj primljenu Aircash uplatu', exact: true })
+    .click();
+  await page.getByLabel('Jedinstvena referenca Aircash transakcije').fill('AIR-TRANSACTION-123');
+  await page.getByRole('button', { name: 'Potvrdi provjerenu uplatu', exact: true }).click();
+  await expect.poll(() => saved?.p_reference).toBe('AIR-TRANSACTION-123');
+  expect(saved.p_amount).toBe(1251);
+});
+
+test('odabir PayPala potvrđuje PayPal narudžbu i otvara sigurni checkout', async ({ page }) => {
+  await workspaceFixture(page, { stripe: true });
+  await page.route('**/rest/v1/rpc/checkout_options', (route) =>
+    route.fulfill({
+      json: {
+        card: true,
+        bank: true,
+        google_pay: false,
+        apple_pay: false,
+        aircash: true,
+        paypal: true,
+      },
+    }),
+  );
+  let payload: any;
+  await page.route('**/rest/v1/rpc/checkout_cart_order', (route) => {
+    payload = route.request().postDataJSON();
+    return route.fulfill({ json: fixtureOrders[0].id });
+  });
+  await page.route('**/functions/v1/checkout', (route) =>
+    route.fulfill({ json: { url: 'https://checkout.stripe.com/c/pay/cs_test_paypal_fixture' } }),
+  );
+  await page.route('https://checkout.stripe.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Testni sigurni checkout</h1>' }),
+  );
+  await page.goto('/app/kosarica');
+  await details(page);
+  await page.getByRole('radio', { name: /PayPal/ }).check();
+  await page
+    .getByRole('button', { name: 'Potvrdi i nastavi na sigurnu naplatu', exact: true })
+    .click();
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/cs_test_paypal_fixture');
+  expect(payload).toMatchObject({ p_method: 'paypal', p_model: 'full' });
+});

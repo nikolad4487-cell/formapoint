@@ -79,6 +79,7 @@ export async function loadPublicSnapshot(config, fetcher = fetch) {
     'whatsapp_community_url',
     'stripe_enabled',
     'bank_enabled',
+    'aircash_enabled',
     'maintenance',
     'final_payment_days',
     'cancellation_days',
@@ -121,8 +122,11 @@ export async function loadPublicSnapshot(config, fetcher = fetch) {
               (method) =>
                 method.enabled &&
                 ((method.provider === 'bank' && method.code === 'iban') ||
+                  (method.provider === 'aircash' && method.code === 'aircash') ||
                   (method.provider === 'stripe' &&
-                    ['visa', 'mastercard', 'google_pay', 'apple_pay'].includes(method.code) &&
+                    ['visa', 'mastercard', 'google_pay', 'apple_pay', 'paypal'].includes(
+                      method.code,
+                    ) &&
                     (['visa', 'mastercard'].includes(method.code) || method.verified))),
             )
             .map((method) => ({
