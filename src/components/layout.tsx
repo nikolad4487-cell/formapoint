@@ -1,3 +1,4 @@
+import { isAdminPortal } from '../lib/portal';
 import { useRows } from '../hooks/use-data';
 import { readCartSelection, cartSelectionSearch } from '../lib/cart-selection';
 import { useSiteSettings, usePublishedPage } from '../hooks/use-site-settings';
@@ -38,7 +39,7 @@ import { useAuth } from '../hooks/use-auth';
 import { db, configured } from '../lib/supabase';
 import { toast } from 'sonner';
 export function PublicHeader() {
-  const { session, role, loading } = useAuth();
+  const { session, loading } = useAuth();
   const location = useLocation();
   const selectionSearch = cartSelectionSearch(
     readCartSelection(new URLSearchParams(location.search)),
@@ -69,7 +70,7 @@ export function PublicHeader() {
             </Link>
             {session ? (
               <>
-                <Link className="login-link" to={role === 'ADMIN' ? '/admin' : '/app'}>
+                <Link className="login-link" to="/app">
                   {session.user.is_anonymous ? 'Moje narudžbe' : 'Moj račun'}{' '}
                   <ArrowUpRight size={15} />
                 </Link>
@@ -189,11 +190,11 @@ export function AppShell() {
       <a href="#sadrzaj" className="skip-link">
         Preskoči na sadržaj
       </a>
-      <PublicHeader />
+      {!isAdminPortal() && <PublicHeader />}
       <main id="sadrzaj">
         <Outlet />
       </main>
-      <PublicFooter />
+      {!isAdminPortal() && <PublicFooter />}
     </div>
   );
 }
@@ -233,7 +234,23 @@ export function ProtectedRoute({ admin = false }: { admin?: boolean }) {
       />
     );
   }
-  if (admin && role !== 'ADMIN') return <Navigate to="/app" replace />;
+  if (admin && role !== 'ADMIN') {
+    if (!isAdminPortal()) return <Navigate to="/app" replace />;
+    return (
+      <main className="container section">
+        <h1>Pristup administraciji nije dopušten</h1>
+        <p>Prijavljeni račun nema administratorske ovlasti.</p>
+        <Button
+          onClick={async () => {
+            const result = await db!.auth.signOut({ scope: 'local' });
+            if (result.error) toast.error('Odjava nije uspjela.');
+          }}
+        >
+          Odjavi se i prijavi drugim računom
+        </Button>
+      </main>
+    );
+  }
   return <Outlet />;
 }
 const customerLinks = [
@@ -273,7 +290,7 @@ const adminLinks = [
   ['/dizajn-sustav', 'Dizajn-sustav', Layers],
 ] as const;
 export function DashboardLayout({ admin = false }: { admin?: boolean }) {
-  const { session, role } = useAuth();
+  const { session } = useAuth();
   const profile = useRows<{ first_name: string; last_name: string }>(
     'profiles',
     { id: session?.user.id || '' },
@@ -374,12 +391,6 @@ export function DashboardLayout({ admin = false }: { admin?: boolean }) {
         </nav>
         <SupportCard admin={admin} />
         <div className="sidebar-bottom">
-          {role === 'ADMIN' && (
-            <Link to={admin ? '/app' : '/admin'}>
-              <Shield size={18} />
-              {admin ? 'Korisnički prikaz' : 'Administracija'}
-            </Link>
-          )}
           <button
             onClick={async () => {
               if (
@@ -389,7 +400,7 @@ export function DashboardLayout({ admin = false }: { admin?: boolean }) {
                 )
               )
                 return;
-              const result = await db!.auth.signOut();
+              const result = await db!.auth.signOut({ scope: 'local' });
               if (result.error) toast.error('Odjava nije uspjela.');
             }}
           >

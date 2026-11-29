@@ -10,6 +10,19 @@
   },
   "routes": [
     {
+      "src": "^/robots\\.txt$",
+      "has": [
+        {
+          "type": "host",
+          "value": "admin.formapoint.online"
+        }
+      ],
+      "dest": "/admin-robots.txt",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
       "src": "^/$",
       "dest": "/api/public?path=/"
     },

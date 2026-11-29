@@ -1,3 +1,4 @@
+import { isAdminPortal, loginDestination } from '../lib/portal';
 import { validBirthday } from '../lib/birthday';
 import { BirthdayFields } from '../components/birthday-fields';
 import { useQueryClient } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ export function AuthPage({
 }: {
   mode?: 'login' | 'register' | 'forgot' | 'reset' | 'confirm';
 }) {
+  const adminPortal = isAdminPortal();
   const [birthdayError, setBirthdayError] = useState('');
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
   const [birthday, setBirthday] = useState({ day: 0, month: 0, year: 0 });
@@ -55,6 +57,10 @@ export function AuthPage({
   const [cartFailure, setCartFailure] = useState(false);
   const [retryingCart, setRetryingCart] = useState(false);
   async function continuePurchase() {
+    if (adminPortal) {
+      navigate(loginDestination(location.state?.from, true), { replace: true });
+      return;
+    }
     if (params.has('service') && !selection) {
       setError(
         'Prijava je uspjela, ali odabrani artikal ili paket nije ispravan. Ponovno ga odaberite u katalogu.',
@@ -76,14 +82,7 @@ export function AuthPage({
       }
       return;
     }
-    const from = location.state?.from;
-    navigate(
-      typeof from === 'string' &&
-        (from === '/app' || from.startsWith('/app/') || from.startsWith('/app?'))
-        ? from
-        : '/app',
-      { replace: true },
-    );
+    navigate(loginDestination(location.state?.from, adminPortal), { replace: true });
   }
   const registerMode = mode === 'register';
   const passwordMode = ['login', 'register', 'reset'].includes(mode);
@@ -106,7 +105,7 @@ export function AuthPage({
     },
   });
   const title = {
-    login: 'Dobro došli natrag.',
+    login: adminPortal ? 'Prijava u administraciju.' : 'Dobro došli natrag.',
     register: 'Vaše ideje počinju ovdje.',
     forgot: 'Zaboravili ste lozinku?',
     reset: 'Postavite novu lozinku.',
@@ -215,9 +214,9 @@ export function AuthPage({
       <aside className="auth-aside">
         <Logo />
         <h2>
-          Digitalne usluge
+          {adminPortal ? 'FormaPoint administracija' : 'Digitalne usluge'}
           <br />
-          <span>na jednom mjestu</span>
+          <span>{adminPortal ? 'Poslovanje na jednom mjestu' : 'na jednom mjestu'}</span>
         </h2>
         <p>
           Profesionalni dokumenti, prezentacije i digitalna administracija. Sve narudžbe i dogovori
@@ -240,7 +239,7 @@ export function AuthPage({
         <div className="auth-mobile-logo">
           <Logo />
         </div>
-        {(mode === 'login' || registerMode) && (
+        {!adminPortal && (mode === 'login' || registerMode) && (
           <nav className="auth-tabs" aria-label="Korisnički račun">
             <Link
               aria-current={mode === 'login' ? 'page' : undefined}
@@ -265,10 +264,12 @@ export function AuthPage({
           {registerMode
             ? 'Registrirajte se i odmah nastavite u aplikaciju, bez potvrde e-maila.'
             : mode === 'login'
-              ? 'Prijavite se u svoj FormaPoint radni prostor.'
+              ? adminPortal
+                ? 'Prijavite se računom s administratorskim ovlastima.'
+                : 'Prijavite se u svoj FormaPoint radni prostor.'
               : 'Nastavite sigurno upravljati svojim računom.'}
         </p>
-        {(mode === 'login' || registerMode) && (
+        {!adminPortal && (mode === 'login' || registerMode) && (
           <p>
             <Link to={`/kupnja-kao-gost${selectionSearch}`} state={location.state}>
               Nastavi kupnju kao gost, bez računa
@@ -437,7 +438,7 @@ export function AuthPage({
                   }[mode]}
               <ArrowRight size={17} />
             </Button>
-            {mode === 'login' ? (
+            {adminPortal ? null : mode === 'login' ? (
               <p className="auth-switch">
                 Nemate račun?{' '}
                 <Link to={`/registracija${selectionSearch}`} state={location.state}>

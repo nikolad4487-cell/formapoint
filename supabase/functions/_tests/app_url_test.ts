@@ -52,3 +52,19 @@ Deno.test('razvojni localhost ostaje ograničen na konfigurirani origin', () => 
   );
   assert.equal(allowedAppOrigin('http://localhost:5174', 'http://localhost:5173/'), 'null');
 });
+Deno.test('administratorska poddomena dobiva CORS samo u produkcijskoj obitelji domena', () => {
+  assert.equal(
+    allowedAppOrigin('https://admin.formapoint.online', 'https://www.formapoint.online'),
+    'https://admin.formapoint.online',
+  );
+  for (const origin of [
+    'https://admin.formapoint.online.evil.invalid',
+    'http://admin.formapoint.online',
+    'https://administracija.formapoint.online',
+  ])
+    assert.equal(allowedAppOrigin(origin, 'https://www.formapoint.online'), 'null');
+  assert.equal(
+    allowedAppOrigin('https://admin.formapoint.online', 'https://preview.example.invalid'),
+    'null',
+  );
+});

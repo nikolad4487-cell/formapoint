@@ -1,3 +1,4 @@
+import { isAdminPortal } from '../lib/portal';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -18,10 +19,11 @@ function meta(attribute: 'name' | 'property', key: string, content: string) {
   element.content = content;
 }
 function applyMetadata(page: SeoPage) {
-  const indexable = page.indexable && document.documentElement.dataset.fpPreview !== 'true';
+  const indexable =
+    !isAdminPortal() && page.indexable && document.documentElement.dataset.fpPreview !== 'true';
   document.title = page.title;
   meta('name', 'description', page.description);
-  meta('name', 'robots', indexable ? 'index,follow' : 'noindex,follow');
+  meta('name', 'robots', indexable ? 'index,follow' : 'noindex,nofollow');
   let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (page.canonical) {
     if (!canonical) {
@@ -122,5 +124,5 @@ function PublicMetadata() {
 }
 export function SeoMetadata() {
   const { pathname } = useLocation();
-  return isPrivatePath(pathname) ? <PrivateMetadata /> : <PublicMetadata />;
+  return isAdminPortal() || isPrivatePath(pathname) ? <PrivateMetadata /> : <PublicMetadata />;
 }

@@ -8,14 +8,16 @@ import { loadPublicSnapshot, publicConfig } from '../../seo/load-public.mjs';
 import { fixture, template } from './fixture.mjs';
 
 async function server(t, options = {}) {
-  const app = createServer(
-    createPublicHandler({
-      load: async () => fixture(),
-      template: async () => template,
-      environment: {},
-      ...options,
-    }),
-  );
+  const handler = createPublicHandler({
+    load: async () => fixture(),
+    template: async () => template,
+    environment: {},
+    ...options,
+  });
+  const app = createServer((req, res) => {
+    if (options.requestHost) req.headers.host = options.requestHost;
+    return handler(req, res);
+  });
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => app.close(resolve)));
   return (path, init) =>
@@ -220,10 +222,26 @@ test('loader uses only anon access and strips private/unpublished data', async (
 });
 test('Vercel serves root through the public handler and private SPA routes before filesystem fallback', async () => {
   const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url)));
-  assert.equal(config.routes[0].dest, '/api/public?path=/');
+  assert.equal(config.routes.find((route) => route.src === '^/$').dest, '/api/public?path=/');
   assert.ok(
     config.routes.findIndex((route) => route.headers?.['X-Robots-Tag']) <
       config.routes.findIndex((route) => route.handle === 'filesystem'),
   );
   assert.equal(config.functions['api/public.js'].includeFiles, 'dist/index.html');
+});
+test('admin host serves a private SPA without loading public data or publishing a sitemap', async (t) => {
+  const request = await server(t, {
+    requestHost: 'admin.formapoint.online',
+    load: async () => {
+      throw new Error('Public data must not load');
+    },
+  });
+  const response = await request('/', { headers: { Host: 'admin.formapoint.online' } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal(await response.text(), template);
+  const sitemapResponse = await request('/sitemap.xml', {
+    headers: { Host: 'admin.formapoint.online' },
+  });
+  assert.equal(sitemapResponse.status, 404);
 });

@@ -1,3 +1,5 @@
+import { PortalBoundary } from './components/portal-boundary';
+import { isAdminPortal } from './lib/portal';
 import { SeoMetadata } from './components/seo-metadata';
 import { seedPublicQueries } from './lib/public-bootstrap';
 import { AIAssistant } from './components/ai-assistant';
@@ -180,8 +182,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <BrowserRouter>
-            <App />
-            <AIAssistant />
+            <PortalBoundary>
+              <App />
+              {!isAdminPortal() && <AIAssistant />}
+            </PortalBoundary>
           </BrowserRouter>
           <Toaster position="bottom-right" richColors closeButton />
         </AuthProvider>

@@ -23,7 +23,11 @@ export function allowedAppOrigin(origin: string | null, configured: string | und
   try {
     const app = normalizeAppUrl(configured);
     if (origin === app) return origin;
-    const production = new Set(['https://formapoint.online', 'https://www.formapoint.online']);
+    const production = new Set([
+      'https://formapoint.online',
+      'https://www.formapoint.online',
+      'https://admin.formapoint.online',
+    ]);
     return production.has(app) && production.has(origin) ? origin : 'null';
   } catch {
     return 'null';

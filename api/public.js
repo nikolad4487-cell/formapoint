@@ -19,6 +19,22 @@ export function createPublicHandler({ load, template, environment = process.env 
     const path = cleanPath(
       routedPath || request.searchParams.getAll('path').at(-1) || request.pathname,
     );
+    // The admin host never renders the public website or its search metadata.
+    if (req.headers.host?.split(':')[0] === 'admin.formapoint.online') {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      if (path === '/sitemap.xml') {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const html = await (
+        template || (() => readFile(join(process.cwd(), 'dist/index.html'), 'utf8'))
+      )();
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(req.method === 'HEAD' ? undefined : html);
+      return;
+    }
     if (!path || isPrivatePath(path)) {
       res.statusCode = 404;
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
