@@ -57,6 +57,7 @@ try {
         '202611280024_registration_birthdays.sql',
         '202611280025_payment_processing.sql',
         '202611280026_final_payment_deadline.sql',
+        '202612010028_promotion_new_subscribers.sql',
       ].includes(file)
     )
       continue;
@@ -255,6 +256,45 @@ try {
       `create temp table seo_before_repeat as select (select count(*)from public.seo_articles)as articles,(select title from public.seo_pages where path='/usluge')as title;\n` +
         readFileSync('public/migracije/202612010027_seo_center.sql', 'utf8') +
         `\ndo $$begin if(select articles from seo_before_repeat)<>(select count(*)from public.seo_articles)or(select title from seo_before_repeat)is distinct from(select title from public.seo_pages where path='/usluge')then raise exception 'Ponavljanje SEO instalacije izmijenilo je podatke';end if;raise notice 'PASS: Ponavljanje javne SEO instalacije čuva članke i izmijenjena pravila';end$$;`,
+    ),
+  );
+
+  console.log(
+    sql(readFileSync('public/migracije/202612010028_promotion_new_subscribers.sql', 'utf8')),
+  );
+  console.log(sql(readFileSync('tests/promotion-new-subscribers.sql', 'utf8')));
+  console.log(
+    sql(readFileSync('public/migracije/202612010028_promotion_new_subscribers.sql', 'utf8')),
+  );
+  sql(
+    `update public.promotion_campaigns set include_new_subscribers=true where id='e2800000-0000-4000-8000-000000000001';insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)values('e2800000-0000-4000-8000-000000000019','concurrent-promo@example.invalid',now(),' {"birthday_day":1,"birthday_month":1,"birthday_year":2000}');`,
+  );
+  const issuePromotions = () =>
+    new Promise((resolve, reject) => {
+      const child = spawn(
+        'docker',
+        ['exec', '-i', name, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'],
+        { stdio: ['pipe', 'ignore', 'pipe'] },
+      );
+      let stderr = '';
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString();
+      });
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, stderr }));
+      child.stdin.end(
+        `set role service_role;begin;select public.enqueue_active_promotions('e2800000-0000-4000-8000-000000000001',1000);select pg_sleep(0.2);commit;`,
+      );
+    });
+  const promoConcurrent = await Promise.all([issuePromotions(), issuePromotions()]);
+  if (promoConcurrent.some((r) => r.code !== 0))
+    throw new Error(
+      'Istodobno izdavanje promocija nije uspjelo: ' +
+        promoConcurrent.map((r) => r.stderr).join('\n'),
+    );
+  console.log(
+    sql(
+      `do $$begin if(select count(*)from public.promotion_deliveries where campaign_id='e2800000-0000-4000-8000-000000000001'and user_id='e2800000-0000-4000-8000-000000000019')<>1 then raise exception 'Duplicirana promocijska isporuka';end if;raise notice 'PASS: Dva istodobna workera stvaraju točno jedan kod za novog korisnika';end$$;`,
     ),
   );
 

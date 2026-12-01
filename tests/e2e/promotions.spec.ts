@@ -333,3 +333,49 @@ test('odjava newslettera u profilu radi i starom korisniku bez godine rođenja',
     page.getByRole('checkbox', { name: 'Želim primati newsletter, promocije i popuste.' }),
   ).not.toBeChecked();
 });
+
+test('administrator upravlja uključivanjem novih korisnika tijekom promocije', async ({ page }) => {
+  await workspaceFixture(page, { admin: true });
+  let enabled = true;
+  let saved: any;
+  const id = '6db87ed4-38df-4dee-8fe6-af4d9b5db44e';
+  await page.route('**/rest/v1/rpc/promotion_new_subscribers_ready', (r) =>
+    r.fulfill({ json: true }),
+  );
+  await page.route('**/rest/v1/rpc/personal_promotion_summary', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id,
+          name: 'Sretan Božić!',
+          occasion: 'christmas',
+          recipients: 1,
+          sent: 1,
+          pending: 0,
+          failed: 0,
+          skipped: 0,
+          starts_at: '2026-12-01T00:00:00Z',
+          expires_at: '2030-12-31T23:59:00Z',
+          include_new_subscribers: enabled,
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/rpc/set_promotion_new_subscribers', (r) => {
+    saved = r.request().postDataJSON();
+    enabled = saved.p_enabled;
+    return r.fulfill({ json: null });
+  });
+  await page.goto('/admin/kuponi');
+  const checkbox = page.getByRole('checkbox', {
+    name: 'Novi korisnici: Sretan Božić!',
+    exact: true,
+  });
+  await expect(checkbox).toBeChecked();
+  await checkbox.click();
+  await expect(checkbox).not.toBeChecked();
+  expect(saved).toEqual({ p_campaign: id, p_enabled: false });
+  await expect(
+    page.getByText('Datum isteka ostaje datum promocije.', { exact: false }),
+  ).toBeVisible();
+});

@@ -74,3 +74,22 @@ Provjere baze testiraju osobno vlasništvo, 30-dnevni rok, buduće datume, idemp
 3. Prikaz registracije i profila preuzima automatska Vercel objava. Novi obrazac provjerava spremnost 024 prije stvaranja računa; bez nje prikazuje poveznicu na SQL umjesto gubitka podataka o rođenju. Pokrenuti SQL odmah pri objavi novog prikaza.
 
 Kodovi budućih promocija stvarni su kodovi potrebni za zakazano slanje, čak i ako još nisu aktivni. Ne brisati ih kao probne: brisanje ostavlja evidenciju isporuke bez važećeg koda i zaustavlja slanje. Dijalog brisanja to izričito navodi. Testne promocije razlikovati nazivom i primateljima.
+
+## Novi korisnici nakon početka promocije — nadogradnja 028
+
+Prijašnje kampanje spremale su samo korisnike koji su postojali pri kreiranju. Nadogradnja 028 omogućuje postojeći automatski worker da prije rezervacije e-mailova pronađe nove prihvatljive korisnike aktivnih općih promocija. Nije potrebno ponovno objavljivati Edge funkcije niti dodavati raspored. Registracija ne šalje HTTP zahtjeve e-mail servisu, pa nedostupnost tog servisa ne blokira otvaranje računa.
+
+- Za novu promociju s odabirom **Svi korisnici** automatski se uključuju i novi registrirani korisnici tijekom valjanosti.
+- Promocije s odabirom **Odabrani korisnici** ostaju ograničene na taj popis. Rođendani ostaju pod zasebnim godišnjim pravilom.
+- Svaka kampanja u administraciji ima postavku **Uključi nove korisnike do isteka promocije**. Isključivanje sprječava dodavanje daljnjih korisnika; ne poništava kodove i isporuke koje su već pripremljene.
+- Potrebni su registrirani račun, potvrđena trenutačna e-mail adresa i uključen newsletter. Gost, odjavljeni ili nepotvrđeni korisnik ne dobiva novi kod. Privola se ponovno provjerava neposredno prije slanja.
+- Korisnik dobiva najviše jedan osobni kod po kampanji. Već poslane, preskočene ili neuspjele isporuke ne resetiraju se, a brisanje kupona ne stvara novi kod istom korisniku.
+- Kod vrijedi do **postojećeg završetka promocije**, ne novih 30 dana od registracije. Slanje ide u sljedećoj automatskoj obradi, obično kroz nekoliko minuta; veći red i problemi e-mail servisa mogu produljiti čekanje.
+
+### Aktivacija za postojeći FormaPoint
+
+Jednom pokrenite cijelu datoteku `public/migracije/202612010028_promotion_new_subscribers.sql` u Supabase SQL Editoru, u novom praznom upitu. Instalacija čuva postojeće kampanje i isporuke. Ponovno pokretanje ne prepisuje naknadno izmijenjene postavke.
+
+Javna instalacija izričito uključuje postojeću božićnu kampanju **Sretan Božić!** (`6db87ed4-38df-4dee-8fe6-af4d9b5db44e`) prema zahtjevu vlasnika. Ona traje od 1. prosinca 2026. do 31. prosinca 2026. u 23:59 po vremenu Hrvatske. Korisnici s uključenim newsletterom koji su se registrirali nakon njezina kreiranja, a još nemaju isporuku u toj kampanji, ulaze u sljedeću obradu. Ostale stare kampanje nisu automatski proširene; za njih se postavka može uključiti zasebno u administraciji.
+
+Provjereni su naknadna registracija, naknadna potvrda e-maila, newsletter odjava, gost, odabrana publika, buduća i istekla kampanja, izdvojeni rođendani, nepromijenjen datum isteka, brisanje kupona te dva istodobna workera. SQL provjere i probni primatelji koriste samo izoliranu testnu bazu; ne šalju se probni e-mailovi stvarnim korisnicima.

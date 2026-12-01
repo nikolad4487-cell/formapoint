@@ -26,6 +26,7 @@ interface Campaign {
   skipped: number;
   starts_at: string;
   expires_at: string;
+  include_new_subscribers?: boolean;
 }
 interface BirthdaySettings {
   name: string;
@@ -65,6 +66,14 @@ export function PersonalPromotions() {
   const campaigns = useQuery({
     queryKey: ['personal-promotions'],
     queryFn: () => rpc<Campaign[]>('personal_promotion_summary'),
+    retry: false,
+  });
+  const newSubscribers = useQuery({
+    queryKey: ['promotion-new-subscribers-ready'],
+    queryFn: async () => {
+      const result = await requireDb().rpc('promotion_new_subscribers_ready');
+      return !result.error && result.data === true;
+    },
     retry: false,
   });
   const health = useQuery({
@@ -245,6 +254,26 @@ export function PersonalPromotions() {
           Nova promocija
         </Button>
       </div>
+      {newSubscribers.isSuccess && newSubscribers.data === false && (
+        <p>
+          Za kodove korisnicima koji se registriraju nakon kreiranja promocije primijenite{' '}
+          <a
+            href="/migracije/202612010028_promotion_new_subscribers.sql"
+            target="_blank"
+            rel="noreferrer"
+          >
+            SQL nadogradnju 028
+          </a>
+          .
+        </p>
+      )}
+      {newSubscribers.data === true && (
+        <p>
+          Opće promocije mogu uključivati nove korisnike tijekom valjanosti. Kodovi se šalju u
+          sljedećoj automatskoj obradi, samo uz uključen newsletter. Datum isteka ostaje datum
+          promocije.
+        </p>
+      )}
       {health.isPending && <p role="status">Provjeravam postavke promocija…</p>}
       {health.isError && (
         <div className="notice">
@@ -380,6 +409,34 @@ export function PersonalPromotions() {
             <p>
               {localDate(c.starts_at)} — {localDate(c.expires_at)}
             </p>
+            {c.occasion !== 'birthday' && typeof c.include_new_subscribers === 'boolean' && (
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  aria-label={`Novi korisnici: ${c.name}`}
+                  checked={c.include_new_subscribers}
+                  disabled={busy || Date.parse(c.expires_at) <= Date.now()}
+                  onChange={async (event) => {
+                    const enabled = event.target.checked;
+                    setBusy(true);
+                    try {
+                      await rpc('set_promotion_new_subscribers', {
+                        p_campaign: c.id,
+                        p_enabled: enabled,
+                      });
+                      await cache.invalidateQueries({ queryKey: ['personal-promotions'] });
+                    } catch (error) {
+                      toast.error(
+                        error instanceof Error ? error.message : 'Postavka nije spremljena.',
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+                Uključi nove korisnike do isteka promocije
+              </label>
+            )}
             <p>
               {c.recipients} kodova · {c.sent} poslano · {c.pending} čeka · {c.failed} neuspjelo ·{' '}
               {c.skipped} preskočeno
@@ -602,6 +659,12 @@ export function PersonalPromotions() {
                   <option value="selected">Odabrani korisnici</option>
                 </select>
               </label>
+              {audience === 'all' && newSubscribers.data === true && (
+                <p>
+                  Uključuju se i novi korisnici s newsletterom tijekom valjanosti. Svaki dobiva
+                  najviše jedan osobni kod; valjanost se ne produljuje datumom registracije.
+                </p>
+              )}
               {audience === 'selected' && (
                 <>
                   <label>
