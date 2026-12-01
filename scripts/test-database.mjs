@@ -86,6 +86,7 @@ try {
           '202611120018_social_links.sql',
           '202611120019_service_packages.sql',
           '202611120020_scheduled_prices.sql',
+          '202612010027_seo_center.sql',
         ].includes(file)
           ? `public/migracije/${file}`
           : `supabase/migrations/${file}`,
@@ -248,6 +249,15 @@ try {
   );
   console.log(sql(readFileSync('tests/final-payment-deadline.sql', 'utf8')));
   console.log(sql(readFileSync('tests/seo-center.sql', 'utf8')));
+  // Keep the before/after snapshot in the same PostgreSQL session.
+  console.log(
+    sql(
+      `create temp table seo_before_repeat as select (select count(*)from public.seo_articles)as articles,(select title from public.seo_pages where path='/usluge')as title;\n` +
+        readFileSync('public/migracije/202612010027_seo_center.sql', 'utf8') +
+        `\ndo $$begin if(select articles from seo_before_repeat)<>(select count(*)from public.seo_articles)or(select title from seo_before_repeat)is distinct from(select title from public.seo_pages where path='/usluge')then raise exception 'Ponavljanje SEO instalacije izmijenilo je podatke';end if;raise notice 'PASS: Ponavljanje javne SEO instalacije čuva članke i izmijenjena pravila';end$$;`,
+    ),
+  );
+
   console.log(
     'PostgreSQL integracijske provjere su prošle. Auth i Storage sheme su minimalni testni adapteri, ne puni Supabase.',
   );

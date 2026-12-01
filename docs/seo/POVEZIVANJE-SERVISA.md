@@ -57,3 +57,9 @@ npm run audit:seo
 ```
 
 Rezultat je `artifacts/seo-production-audit.json`, sa stvarnim HTTP statusima, naslovima, H1, canonicalom i JSON-LD za URL-ove iz sitemapa. Ako mreža blokira provjeru, izvještaj označava pogreške; ne prikazuje ih kao uspjeh. Za mobilne performanse koristite PageSpeed Insights, za stvarne podatke Search Console/CrUX, a za strukturirane podatke Schema Markup Validator i Google Rich Results Test. Organization/Service/BlogPosting/FAQPage sami po sebi ne jamče Google rich result.
+
+## Ako je SQL 027 bio prekinut pri kopiranju
+
+Ispravljena javna instalacija uključuje SQL izvor samo jednom; povijest migracije sprema kratku oznaku umjesto druge kopije cijele datoteke. Otvorite novu verziju datoteke na GitHubu, u SQL Editoru napravite novi upit i kopirajte cijeli sadržaj, uključujući završni `COMMIT;` i `SELECT ... AS rezultat;`. Nemojte dodavati novu verziju na kraj ranijeg prekinutog teksta.
+
+Instalacija je transakcijska. Ponovno pokretanje potpune instalacije čuva postojeće članke i SEO postavke; djelomično postavljanje prijavljuje za provjeru i ne briše podatke. U izoliranom PostgreSQL-u provjereni su prva instalacija stvarne javne datoteke i ponavljanje nakon izmjena SEO pravila.
