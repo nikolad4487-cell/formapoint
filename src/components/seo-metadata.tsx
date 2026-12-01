@@ -1,3 +1,4 @@
+import { useSeoPublic } from '../hooks/use-seo';
 import { isAdminPortal } from '../lib/portal';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -36,7 +37,13 @@ function applyMetadata(page: SeoPage) {
   meta('property', 'og:title', page.title);
   meta('property', 'og:description', page.description);
   meta('property', 'og:url', page.canonical || SITE_ORIGIN);
-  meta('property', 'og:type', 'website');
+  meta(
+    'property',
+    'og:type',
+    page.schema.some((s) => s['@type'] === 'BlogPosting') ? 'article' : 'website',
+  );
+  meta('property', 'og:image', page.ogImage || SITE_ORIGIN + '/og-formapoint.png');
+  meta('name', 'twitter:image', page.ogImage || SITE_ORIGIN + '/og-formapoint.png');
   meta('property', 'og:site_name', 'FormaPoint');
   meta('property', 'og:locale', 'hr_HR');
   meta('name', 'twitter:card', 'summary');
@@ -86,6 +93,7 @@ function PrivateMetadata() {
 }
 function PublicMetadata() {
   const { pathname } = useLocation();
+  const seo = useSeoPublic();
   const services = useServices(),
     settings = useSiteSettings();
   const path = pathname.replace(/\/+$/, '') || '/';
@@ -112,6 +120,7 @@ function PublicMetadata() {
   useEffect(() => {
     const snapshot = {
       services: services.data || [],
+      seo: seo.data,
       settings: settings.data || {},
       pages: page.data ? [page.data] : [],
       portfolio: portfolio.data || [],
@@ -119,7 +128,7 @@ function PublicMetadata() {
     let document = makePage(path, snapshot);
     if (document.redirect) document = makePage(document.redirect, snapshot);
     applyMetadata(document);
-  }, [path, services.data, settings.data, page.data, portfolio.data]);
+  }, [path, services.data, settings.data, page.data, portfolio.data, seo.data]);
   return null;
 }
 export function SeoMetadata() {

@@ -1,0 +1,18 @@
+# FormaPoint
+
+> FormaPoint je platforma za naručivanje digitalnih usluga. Dostupnost usluga, sadržaj paketa i aktualne cijene provjeravaju se u javnom katalogu. Ovaj dokument je dopunska informacija, nije standard za indeksiranje niti jamstvo AI preporuke.
+
+## Javni izvori
+- [Usluge](https://www.formapoint.online/usluge): aktualni katalog i poveznice pojedinih usluga.
+- [Cjenik](https://www.formapoint.online/cjenik): aktualne cijene iz postojećeg sustava.
+- [Postupak naručivanja](https://www.formapoint.online/kako-funkcionira): naručivanje, plaćanje i isporuka.
+- [Česta pitanja](https://www.formapoint.online/faq): odgovori prije naručivanja.
+- [O nama](https://www.formapoint.online/o-nama): opis platforme.
+- [Kontakt](https://www.formapoint.online/kontakt): aktualni kontaktni podaci.
+- [Portfolio](https://www.formapoint.online/portfolio): samo odobreni primjeri za javnu objavu.
+- [Blog](https://www.formapoint.online/blog): članci nakon uredničke objave.
+- [Recenzije](https://www.formapoint.online/recenzije): samo provjerena iskustva uz dopuštenje objave.
+- [Sitemap](https://www.formapoint.online/sitemap.xml): aktualne javne adrese.
+
+## Ograničenja
+Ne zaključujte da je neka usluga dostupna ako je nema u aktivnom katalogu. Ne preuzimajte stare cijene iz ovog dokumenta — cijene se ovdje namjerno ne navode. Privatni računi, administracija, narudžbe, plaćanja i datoteke nisu javni izvori. Za akademske radove javno je opisana dopuštena tehnička podrška, oblikovanje i uređivanje; opseg se potvrđuje prije početka rada.

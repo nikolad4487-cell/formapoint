@@ -1,8 +1,16 @@
+# Search crawling is allowed. This file is not an authentication mechanism.
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: OAI-SearchBot
+User-agent: PerplexityBot
+User-agent: Claude-SearchBot
 User-agent: *
 Allow: /
-Disallow: /app
-Disallow: /admin
-Disallow: /api
+Disallow: /app/
+Disallow: /app$
+Disallow: /admin/
+Disallow: /admin$
+Disallow: /api/
 Disallow: /prijava
 Disallow: /registracija
 Disallow: /kupnja-kao-gost
@@ -10,7 +18,9 @@ Disallow: /zaboravljena-lozinka
 Disallow: /reset-lozinke
 Disallow: /potvrda-emaila
 Disallow: /odjava-newslettera
-Disallow: /migracije
+Disallow: /migracije/
 Disallow: /dizajn-sustav
 
+# Training crawlers (e.g. GPTBot, ClaudeBot) are distinct from search crawlers.
+# No new training-specific preference is set by this update; the existing wildcard policy applies.
 Sitemap: https://www.formapoint.online/sitemap.xml

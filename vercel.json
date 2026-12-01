@@ -41,6 +41,10 @@
       }
     },
     {
+      "src": "^/([a-f0-9]{32})\\.txt$",
+      "dest": "/api/indexnow?key=$1"
+    },
+    {
       "handle": "filesystem"
     },
     {

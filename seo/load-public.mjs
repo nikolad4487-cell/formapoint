@@ -50,7 +50,7 @@ export async function loadPublicSnapshot(config, fetcher = fetch) {
   }
   // Only the anonymous/public role is used, even when a signed-in visitor requests HTML.
   await request('rpc/refresh_service_prices', { optional: true, body: {} });
-  const [rows, siteRows, pages, portfolio, methods] = await Promise.all([
+  const [rows, siteRows, pages, portfolio, methods, seo] = await Promise.all([
     request('services?select=*,service_categories(slug)&active=eq.true&order=sort_order'),
     request('site_settings?select=*&id=eq.true'),
     request('content_pages?select=*&published=eq.true&limit=200', { optional: true }),
@@ -59,6 +59,7 @@ export async function loadPublicSnapshot(config, fetcher = fetch) {
       { optional: true },
     ),
     request('payment_methods?select=*&enabled=eq.true&order=created_at', { optional: true }),
+    request('rpc/seo_public_data', { optional: true, body: {} }),
   ]);
   if (!Array.isArray(rows) || !siteRows?.[0]) throw new Error('PublicDataUnavailable');
   const ids = rows.filter((row) => row.packages_enabled).map((row) => row.id);
@@ -91,6 +92,7 @@ export async function loadPublicSnapshot(config, fetcher = fetch) {
   );
   return {
     services: normaliseServices(rows, packages || []),
+    seo: seo || { pages: [], articles: [], reviews: [], redirects: [], integrations: {} },
     settings,
     pages: (pages || [])
       .filter((page) => page.published && (!page.is_legal || page.approved_at))

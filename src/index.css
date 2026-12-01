@@ -2630,3 +2630,9 @@ input[type='file'] {
 .processing-settings form {
   margin-bottom: 24px;
 }
+/* Public editorial content retains the existing typography and panels. */
+.seo-cover{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:cover;border-radius:var(--radius,16px)}
+.seo-prose{line-height:1.8;overflow-wrap:anywhere}.seo-prose h2{margin-top:2rem}.seo-prose blockquote{margin:0 0 1rem}
+.analytics-consent{position:fixed;bottom:1rem;left:1rem;z-index:90;max-width:min(36rem,calc(100vw - 2rem));box-shadow:0 8px 35px #17224c26}.analytics-settings{display:block;margin:1rem auto;font:inherit;border:0;background:transparent;text-decoration:underline;color:inherit;cursor:pointer}
+.seo-center-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.5rem}.seo-center table{min-width:650px}.seo-center pre{white-space:pre-wrap;overflow-wrap:anywhere}.seo-center textarea{min-height:110px}.seo-center .seo-json{min-height:180px}
+.public-footer .footer-heading{font-size:1rem;font-weight:600;margin:0 0 1rem}

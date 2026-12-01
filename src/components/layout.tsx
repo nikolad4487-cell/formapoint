@@ -58,6 +58,7 @@ export function PublicHeader() {
               ['/kako-funkcionira', 'Kako funkcionira'],
               ['/cjenik', 'Cjenik'],
               ['/kontakt', 'Kontakt'],
+              ['/blog', 'Blog'],
             ].map(([to, label]) => (
               <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}>
                 {label}
@@ -140,15 +141,17 @@ export function PublicFooter() {
           <SocialLinks />
         </div>
         <div>
-          <h4>Platforma</h4>
+          <h2 className="footer-heading">Platforma</h2>
           <Link to="/usluge">Naše usluge</Link>
           <Link to="/kako-funkcionira">Kako funkcionira</Link>
           <Link to="/cjenik">Cjenik</Link>
           <Link to="/faq">Česta pitanja</Link>
           <Link to="/portfolio">Portfolio radova</Link>
+          <Link to="/blog">Blog</Link>
+          <Link to="/recenzije">Recenzije</Link>
         </div>
         <div>
-          <h4>FormaPoint</h4>
+          <h2 className="footer-heading">FormaPoint</h2>
           <Link to="/o-nama">O nama</Link>
           <Link to="/kontakt">Kontakt</Link>
           <Link to="/app/podrska">Podrška</Link>
@@ -285,6 +288,7 @@ const adminLinks = [
   ['/vizualni-identitet', 'Vizualni identitet', Layers],
   ['/izvjestaji', 'Izvještaji', Activity],
   ['/obavijesti', 'Obavijesti', Bell],
+  ['/seo', 'SEO & GEO centar', Search],
   ['/audit-log', 'Audit log', Shield],
   ['/postavke', 'Postavke', Settings],
   ['/dizajn-sustav', 'Dizajn-sustav', Layers],

@@ -247,6 +247,7 @@ try {
     sql(readFileSync('public/migracije/202611280026_final_payment_deadline.sql', 'utf8')),
   );
   console.log(sql(readFileSync('tests/final-payment-deadline.sql', 'utf8')));
+  console.log(sql(readFileSync('tests/seo-center.sql', 'utf8')));
   console.log(
     'PostgreSQL integracijske provjere su prošle. Auth i Storage sheme su minimalni testni adapteri, ne puni Supabase.',
   );

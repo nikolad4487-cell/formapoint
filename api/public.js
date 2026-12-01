@@ -1,7 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import savedConfig from '../src/config/supabase.public.json' with { type: 'json' };
-import { cleanPath, isPrivatePath, makePage, renderHtml, sitemap } from '../seo/pages.mjs';
+import {
+  cleanPath,
+  isPrivatePath,
+  makePage,
+  renderHtml,
+  sitemap,
+  SITE_ORIGIN,
+} from '../seo/pages.mjs';
 import { loadPublicSnapshot, publicConfig } from '../seo/load-public.mjs';
 
 export function createPublicHandler({ load, template, environment = process.env } = {}) {
@@ -41,6 +48,14 @@ export function createPublicHandler({ load, template, environment = process.env 
       res.end('Stranica nije dostupna.');
       return;
     }
+    if (req.headers.host?.split(':')[0] === 'formapoint.online') {
+      const params = new URLSearchParams(request.searchParams);
+      params.delete('path');
+      res.statusCode = 301;
+      res.setHeader('Location', SITE_ORIGIN + path + (params.size ? '?' + params.toString() : ''));
+      res.end();
+      return;
+    }
     const preview = environment.VERCEL_ENV === 'preview';
     try {
       const snapshot = await (
@@ -68,8 +83,12 @@ export function createPublicHandler({ load, template, environment = process.env 
       if (!page.indexable || preview) res.setHeader('X-Robots-Tag', 'noindex, follow');
       const markup = renderHtml(html, page, snapshot, {
         preview,
-        googleVerification: environment.GOOGLE_SITE_VERIFICATION || '',
-        bingVerification: environment.BING_SITE_VERIFICATION || '',
+        googleVerification:
+          environment.GOOGLE_SITE_VERIFICATION ||
+          snapshot.seo?.integrations?.google_verification ||
+          '',
+        bingVerification:
+          environment.BING_SITE_VERIFICATION || snapshot.seo?.integrations?.bing_verification || '',
       });
       res.end(req.method === 'HEAD' ? undefined : markup);
     } catch {

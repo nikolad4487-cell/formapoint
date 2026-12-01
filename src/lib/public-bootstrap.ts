@@ -14,6 +14,7 @@ export function seedPublicQueries(cache: QueryClient) {
     )
       return;
     cache.setQueryData(['services'], snapshot.services);
+    if (snapshot.seo) cache.setQueryData(['seo-public'], snapshot.seo);
     cache.setQueryData(['site_settings', 'public'], snapshot.settings);
     cache.setQueryData(
       ['payment-availability'],

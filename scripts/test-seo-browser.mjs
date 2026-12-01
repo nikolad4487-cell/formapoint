@@ -10,8 +10,26 @@ import { fixture } from '../tests/seo/fixture.mjs';
 const dist = resolve('dist');
 const template = await readFile(resolve(dist, 'index.html'), 'utf8');
 const environment = {};
+const data = fixture();
+data.seo = {
+  pages: [],
+  redirects: [],
+  reviews: [],
+  integrations: {},
+  articles: [
+    {
+      slug: 'vodic',
+      title: 'Vodič za pripremu dokumenta',
+      summary: 'Praktičan vodič kroz materijale i upute za naručivanje.',
+      body: '## Priprema\n\nPripremite dokument i stvarne upute za dogovor o oblikovanju. Opišite željeni rezultat.',
+      author_name: 'FormaPoint',
+      published_at: '2026-01-01T10:00:00Z',
+      updated_at: '2026-01-02T10:00:00Z',
+    },
+  ],
+};
 const handler = createPublicHandler({
-  load: async () => fixture(),
+  load: async () => data,
   template: async () => template,
   environment,
 });
@@ -62,9 +80,10 @@ try {
       await context.route('**/*.supabase.co/**', async (route) => {
         const url = new URL(route.request().url());
         const table = url.pathname.split('/rest/v1/')[1];
-        const data = fixture();
+        const current = data;
         let response = [];
-        if (table === 'rpc/discount_banner') response = null;
+        if (table === 'rpc/seo_public_data') response = current.seo;
+        else if (table === 'rpc/discount_banner') response = null;
         else if (table?.startsWith('site_settings')) response = data.settings;
         else if (table?.startsWith('content_pages'))
           response =
@@ -115,6 +134,24 @@ try {
         assert.equal(await page.locator('h1').textContent(), 'Prezentacije');
         assert.equal(await page.locator('#fp-jsonld').count(), 1);
       }
+      response = await page.goto(`${origin}/blog/vodic`);
+      assert.equal(response.status(), 200);
+      await waitForApp();
+      assert.equal(await page.locator('h1').textContent(), 'Vodič za pripremu dokumenta');
+      assert.match(await page.locator('body').innerText(), /Pripremite dokument i stvarne upute/);
+      assert.equal(
+        await page.locator('link[rel=canonical]').getAttribute('href'),
+        'https://www.formapoint.online/blog/vodic',
+      );
+      assert.ok(
+        JSON.parse(await page.locator('#fp-jsonld').textContent())['@graph'].some(
+          (item) => item['@type'] === 'BlogPosting',
+        ),
+      );
+      response = await page.goto(`${origin}/recenzije`);
+      await waitForApp();
+      assert.match(await page.locator('body').innerText(), /nema recenzija/);
+      assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/);
       response = await page.goto(`${origin}/nepostojeca-stranica`);
       assert.equal(response.status(), 404);
       await waitForApp();

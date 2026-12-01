@@ -1,3 +1,4 @@
+import { extendedPage, publicArticles, servicePurpose, serviceFaqs } from './center.mjs';
 import { monthlyPackageTerms } from './package-prices-2027.mjs';
 import { announcedPrice, announcedPackages } from './announced-prices.mjs';
 import { buySteps, faqs, legalSlugs, publicPages, servicePreparation } from './content.mjs';
@@ -75,6 +76,7 @@ export function normaliseServices(rows, packages = []) {
         popular: s.popular || false,
         included: s.included || [],
         excluded: s.excluded || [],
+        updated_at: s.updated_at,
         packages_enabled: Boolean(s.packages_enabled),
         packages: variants,
         price_cents: s.packages_enabled
@@ -86,6 +88,11 @@ export function normaliseServices(rows, packages = []) {
     });
 }
 export function isPrivatePath(path) {
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return true;
+  }
   return (
     /^\/(?:app|admin|api)(?:\/|$)/.test(path) ||
     /^\/(?:prijava|registracija|kupnja-kao-gost|zaboravljena-lozinka|reset-lozinke|potvrda-emaila|odjava-newslettera|dizajn-sustav)(?:\/|$)/.test(
@@ -134,8 +141,8 @@ const cmsPath = (slug) =>
 function cards(services) {
   return `<div class="service-grid">${services.map((s) => `<article class="service-card"><h2>${link(servicePath(s), s.name)}</h2>${p(s.description)}${p(s.packages_enabled ? (s.price_cents === null ? 'Paketi trenutačno nisu dostupni.' : `Paketi od ${money(s.price_cents)}`) : s.price_cents === null ? 'Cijena prema individualnoj ponudi.' : money(s.price_cents))}${priceNotice(s)}${link(servicePath(s), s.packages_enabled ? 'Odaberite paket' : 'Detalji usluge')}</article>`).join('')}</div>`;
 }
-function faqBody() {
-  return faqs
+function faqBody(items = faqs) {
+  return items
     .map(
       ([question, answer]) =>
         `<details><summary>${escapeHtml(question)}</summary>${p(answer)}</details>`,
@@ -204,9 +211,23 @@ export function makePage(input, snapshot = {}) {
       title: 'Stranica nije pronađena | FormaPoint',
       body: p('Za ovu stranicu otvorite aplikaciju.'),
     };
+  const redirect = (snapshot.seo?.redirects || []).find((r) => r.source_path === path);
+  if (redirect && cleanPath(redirect.target_path) && !isPrivatePath(redirect.target_path))
+    return {
+      ...base,
+      status: redirect.status === 308 ? 308 : 301,
+      redirect: redirect.target_path,
+      indexable: false,
+      canonical: null,
+    };
   let breadcrumbs = [{ name: 'Početna', path: '/' }];
   const cms = pages.find((page) => cmsPath(page.slug) === path);
-  if (cms) {
+  const extra = extendedPage(path, snapshot.seo);
+  if (extra) {
+    Object.assign(base, extra);
+    if (path.startsWith('/blog/')) breadcrumbs.push({ name: 'Blog', path: '/blog' });
+    breadcrumbs.push({ name: extra.heading, path });
+  } else if (cms) {
     Object.assign(base, {
       title: `${cms.title} | FormaPoint`,
       heading: cms.title,
@@ -220,7 +241,17 @@ export function makePage(input, snapshot = {}) {
     if (path === '/' || path === '/usluge' || path === '/cjenik') {
       base.body += cards(services);
       base.body += `<h2>Što pripremiti prije narudžbe?</h2>${p('Opišite zadatak, priložite postojeće materijale i navedite željeni rok. Opseg i dostupnost potvrđuju se prije početka rada. Za usluge s paketima usporedite njihov sadržaj i cijenu.')}${link('/kako-funkcionira', 'Kako funkcionira naručivanje')}`;
-      if (path === '/') base.body += `<h2>Česta pitanja</h2>${faqBody()}`;
+      if (path === '/') {
+        base.body += `<h2>Česta pitanja</h2>${faqBody()}`;
+        base.schema.push({
+          '@type': 'FAQPage',
+          mainEntity: faqs.map(([name, text]) => ({
+            '@type': 'Question',
+            name,
+            acceptedAnswer: { '@type': 'Answer', text },
+          })),
+        });
+      }
     }
     if (path === '/faq') {
       base.body += faqBody();
@@ -311,7 +342,7 @@ export function makePage(input, snapshot = {}) {
           description ||
           `${service.name} na FormaPointu. Pregledajte opseg usluge, cijenu i uvjete naručivanja.`
         ).slice(0, 160),
-        body: p(service.description),
+        body: p(service.description) + `<h2>Namjena usluge</h2>${p(servicePurpose(service))}`,
       });
       base.body += `<h2>${service.packages_enabled ? 'Paketi usluge' : 'Cijena usluge'}</h2>`;
       const offers = service.packages_enabled
@@ -339,7 +370,15 @@ export function makePage(input, snapshot = {}) {
       base.body +=
         p(`Broj uključenih revizija: ${service.revisions ?? 0}.`) +
         link('/kako-funkcionira', 'Kako naručiti i platiti') +
-        `<h2>Česta pitanja</h2>${faqBody()}`;
+        `<h2>Česta pitanja</h2>${faqBody(serviceFaqs(service))}`;
+      base.schema.push({
+        '@type': 'FAQPage',
+        mainEntity: serviceFaqs(service).map(([name, text]) => ({
+          '@type': 'Question',
+          name,
+          acceptedAnswer: { '@type': 'Answer', text },
+        })),
+      });
       base.schema.push({
         '@type': 'Service',
         '@id': `${base.canonical}#service`,
@@ -361,6 +400,7 @@ export function makePage(input, snapshot = {}) {
             : { offers: offers[0] }
           : {}),
       });
+      base.body += `<h2>Postupak naručivanja</h2>${buySteps.map(([name, text]) => `<section><h3>${escapeHtml(name)}</h3>${p(text)}</section>`).join('')}${link(`/app/nova-narudzba?service=${encodeURIComponent(service.id)}`, 'Naruči ovu uslugu')}<h2>Povezane usluge</h2>${cards(services.filter((item) => item.id !== service.id && item.category === service.category).slice(0, 3))}`;
       breadcrumbs.push(
         { name: 'Usluge', path: '/usluge' },
         { name: service.category, path: `/${categorySlug(service)}` },
@@ -380,6 +420,31 @@ export function makePage(input, snapshot = {}) {
       });
     }
   }
+  const rule = (snapshot.seo?.pages || []).find((rule) => rule.path === path);
+  if (base.status === 200 && rule) {
+    if (rule.title?.trim()) base.title = rule.title.trim();
+    if (rule.description?.trim()) base.description = rule.description.trim();
+    if (rule.indexable === false) base.indexable = false;
+    const knownPaths = [
+      '/',
+      '/blog',
+      '/recenzije',
+      ...Object.keys(publicPages),
+      ...(snapshot.seo?.public_paths || []),
+      ...pages.map((p) => cmsPath(p.slug)),
+      ...services.flatMap((s) => [servicePath(s), `/${categorySlug(s)}`]),
+      ...publicArticles(snapshot.seo).map((a) => `/blog/${a.slug}`),
+    ];
+    if (
+      rule.canonical_path &&
+      cleanPath(rule.canonical_path) &&
+      !isPrivatePath(rule.canonical_path) &&
+      knownPaths.includes(rule.canonical_path)
+    )
+      base.canonical = SITE_ORIGIN + rule.canonical_path;
+  }
+  base.ogImage =
+    safeUrl(rule?.og_image_url) || safeUrl(base.ogImage) || `${SITE_ORIGIN}/og-formapoint.png`;
   if (base.indexable) {
     base.schema.unshift(orgSchema(settings), {
       '@type': 'WebSite',
@@ -399,19 +464,40 @@ export function makePage(input, snapshot = {}) {
       })),
     });
   }
+  if (base.status === 200 && base.indexable)
+    base.schema.push({
+      '@type': 'WebPage',
+      '@id': `${base.canonical}#webpage`,
+      url: base.canonical,
+      name: base.heading,
+      description: base.description,
+      inLanguage: 'hr-HR',
+      isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+    });
+  if (rule?.faq_enabled === false)
+    base.schema = base.schema.filter((item) => item['@type'] !== 'FAQPage');
+  if (rule?.schema_enabled === false) base.schema = [];
   base.body = `<nav class="breadcrumbs" aria-label="Putanja">${breadcrumbs.map((item) => link(item.path, item.name)).join(' / ')}</nav><h1>${escapeHtml(base.heading)}</h1>${base.body}`;
   return base;
 }
 export function sitemap(snapshot) {
-  const paths = new Set(Object.keys(publicPages));
+  const paths = new Set([
+    ...Object.keys(publicPages),
+    '/blog',
+    '/recenzije',
+    ...publicArticles(snapshot.seo).map((a) => `/blog/${a.slug}`),
+  ]);
   for (const service of (snapshot.services || []).filter((item) => item.active !== false)) {
     paths.add(servicePath(service));
     paths.add(`/${categorySlug(service)}`);
   }
   for (const page of snapshot.pages || [])
     if (page.published && (!page.is_legal || page.approved_at)) paths.add(cmsPath(page.slug));
-  const valid = [...paths].filter((path) => makePage(path, snapshot).indexable);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${valid.map((path) => `<url><loc>${escapeHtml(SITE_ORIGIN + path)}</loc></url>`).join('')}</urlset>`;
+  const valid = [...paths].filter((path) => {
+    const page = makePage(path, snapshot);
+    return page.indexable && page.canonical === SITE_ORIGIN + path;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${valid.map((path) => `<url><loc>${escapeHtml(SITE_ORIGIN + path)}</loc>${lastModified(path, snapshot)}</url>`).join('')}</urlset>`;
 }
 export function renderHtml(
   template,
@@ -420,8 +506,8 @@ export function renderHtml(
   { preview = false, googleVerification = '', bingVerification = '' } = {},
 ) {
   const indexable = page.indexable && !preview;
-  const meta = `<meta id="fp-description" name="description" content="${escapeHtml(page.description)}"><meta id="fp-robots" name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'}">${page.canonical ? `<link id="fp-canonical" rel="canonical" href="${escapeHtml(page.canonical)}">` : ''}<meta id="fp-og-title" property="og:title" content="${escapeHtml(page.title)}"><meta id="fp-og-description" property="og:description" content="${escapeHtml(page.description)}"><meta id="fp-og-type" property="og:type" content="website"><meta id="fp-og-url" property="og:url" content="${escapeHtml(page.canonical || SITE_ORIGIN)}"><meta property="og:site_name" content="FormaPoint"><meta property="og:locale" content="hr_HR"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeHtml(page.title)}"><meta name="twitter:description" content="${escapeHtml(page.description)}">${googleVerification ? `<meta name="google-site-verification" content="${escapeHtml(googleVerification)}">` : ''}${bingVerification ? `<meta name="msvalidate.01" content="${escapeHtml(bingVerification)}">` : ''}${indexable ? `<script id="fp-jsonld" type="application/ld+json">${safeJson({ '@context': 'https://schema.org', '@graph': page.schema })}</script>` : ''}`;
-  const footer = `<footer class="public-footer"><div class="container">${link('/', 'FormaPoint')} · ${link('/kontakt', 'Kontakt')} · ${link('/portfolio', 'Portfolio')}${snapshot.settings?.public_contact_email ? p(snapshot.settings.public_contact_email) : ''}</div></footer>`;
+  const meta = `<meta id="fp-description" name="description" content="${escapeHtml(page.description)}"><meta id="fp-robots" name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'}">${page.canonical ? `<link id="fp-canonical" rel="canonical" href="${escapeHtml(page.canonical)}">` : ''}<meta id="fp-og-title" property="og:title" content="${escapeHtml(page.title)}"><meta id="fp-og-description" property="og:description" content="${escapeHtml(page.description)}"><meta id="fp-og-type" property="og:type" content="${page.schema.some((s) => s['@type'] === 'BlogPosting') ? 'article' : 'website'}"><meta id="fp-og-url" property="og:url" content="${escapeHtml(page.canonical || SITE_ORIGIN)}"><meta property="og:image" content="${escapeHtml(page.ogImage || SITE_ORIGIN + '/og-formapoint.png')}"><meta name="twitter:image" content="${escapeHtml(page.ogImage || SITE_ORIGIN + '/og-formapoint.png')}"><meta property="og:site_name" content="FormaPoint"><meta property="og:locale" content="hr_HR"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeHtml(page.title)}"><meta name="twitter:description" content="${escapeHtml(page.description)}">${googleVerification ? `<meta name="google-site-verification" content="${escapeHtml(googleVerification)}">` : ''}${bingVerification ? `<meta name="msvalidate.01" content="${escapeHtml(bingVerification)}">` : ''}${indexable ? `<script id="fp-jsonld" type="application/ld+json">${safeJson({ '@context': 'https://schema.org', '@graph': page.schema })}</script>` : ''}`;
+  const footer = `<footer class="public-footer"><div class="container">${link('/', 'FormaPoint')} · ${link('/kontakt', 'Kontakt')} · ${link('/portfolio', 'Portfolio')} · ${link('/blog', 'Blog')} · ${link('/recenzije', 'Recenzije')}${snapshot.settings?.public_contact_email ? p(snapshot.settings.public_contact_email) : ''}</div></footer>`;
   const body = `<div class="public-shell seo-initial"><header class="public-header"><div class="container header-inner">${link('/', 'FormaPoint')}<nav aria-label="Glavna navigacija">${link('/usluge', 'Usluge')} ${link('/cjenik', 'Cjenik')} ${link('/kako-funkcionira', 'Kako funkcionira')} ${link('/kontakt', 'Kontakt')}</nav></div></header><main class="container section" id="sadrzaj">${page.body}<noscript><p>Za dodavanje u košaricu i kupnju uključite JavaScript. Za upite otvorite ${link('/kontakt', 'kontakt')}.</p></noscript></main>${footer}</div>`;
   return template
     .replace(/<html\b/i, preview ? '<html data-fp-preview="true"' : '<html')
@@ -437,4 +523,15 @@ export function renderHtml(
       () =>
         `<div id="root">${body}</div><script id="fp-public-data" type="application/json">${safeJson({ version: 1, ...snapshot })}</script>`,
     );
+}
+
+function lastModified(path, snapshot) {
+  const item = path.startsWith('/blog/')
+    ? publicArticles(snapshot.seo).find((a) => `/blog/${a.slug}` === path)
+    : (snapshot.pages || []).find((p) => cmsPath(p.slug) === path) ||
+      (snapshot.services || []).find((s) => servicePath(s) === path);
+  const date = item?.updated_at;
+  return date && Number.isFinite(Date.parse(date))
+    ? `<lastmod>${new Date(date).toISOString()}</lastmod>`
+    : '';
 }

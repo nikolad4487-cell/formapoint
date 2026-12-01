@@ -155,6 +155,13 @@ test('loader uses only anon access and strips private/unpublished data', async (
   const calls = [];
   const responses = {
     'rpc/refresh_service_prices': null,
+    'rpc/seo_public_data': {
+      pages: [],
+      articles: [],
+      reviews: [],
+      redirects: [],
+      integrations: {},
+    },
     services: [
       {
         id: 'service-1',
@@ -244,4 +251,13 @@ test('admin host serves a private SPA without loading public data or publishing 
     headers: { Host: 'admin.formapoint.online' },
   });
   assert.equal(sitemapResponse.status, 404);
+});
+test('public apex domain redirects permanently to canonical www without affecting admin host', async (t) => {
+  const request = await server(t, { requestHost: 'formapoint.online' });
+  const response = await request('/usluge?utm_source=test');
+  assert.equal(response.status, 301);
+  assert.equal(
+    response.headers.get('location'),
+    'https://www.formapoint.online/usluge?utm_source=test',
+  );
 });

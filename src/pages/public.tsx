@@ -1,3 +1,4 @@
+import { servicePurpose, serviceFaqs } from '../../seo/center.mjs';
 import { AnnouncedPrice } from '../components/announced-price';
 import { faqs, buySteps } from '../../seo/content.mjs';
 import { ServicePreparation } from '../components/service-preparation';
@@ -40,10 +41,16 @@ import {
   ServiceIcon,
 } from '../components/common';
 import { money } from '../lib/utils';
-export function FAQ({ short = false }: { short?: boolean }) {
+export function FAQ({
+  short = false,
+  items = faqs,
+}: {
+  short?: boolean;
+  items?: ReadonlyArray<ReadonlyArray<string>>;
+}) {
   return (
     <div className="faq-list">
-      {faqs.slice(0, short ? 4 : undefined).map(([q, a]) => (
+      {items.slice(0, short ? 4 : undefined).map(([q, a]) => (
         <details key={q}>
           <summary>
             {q}
@@ -397,6 +404,8 @@ export function ServiceDetail() {
             <ServiceIcon name={s.icon} />
           </span>
           <PageHeader eyebrow={s.category} title={s.name} description={s.description} />
+          <h2>Namjena usluge</h2>
+          <p>{servicePurpose(s)}</p>
           <h2>Što je uključeno</h2>
           <ul className="check-list">
             {s.included.map((x) => (
@@ -406,7 +415,7 @@ export function ServiceDetail() {
               </li>
             ))}
           </ul>
-          <h3>Granice usluge</h3>
+          <h2>Granice usluge</h2>
           <ul className="muted-list">
             {s.excluded.map((x) => (
               <li key={x}>{x}</li>
@@ -417,8 +426,24 @@ export function ServiceDetail() {
             dopuštenu tehničku podršku, formatiranje i lekturu.
           </p>
           <ServicePreparation service={s} />
+          <h2>Postupak naručivanja</h2>
+          {buySteps.map(([title, text]) => (
+            <section key={title}>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </section>
+          ))}
+          <h2>Povezane usluge</h2>
+          <div className="service-grid">
+            {(q.data || [])
+              .filter((other) => other.id !== s.id && other.category === s.category)
+              .slice(0, 3)
+              .map((other) => (
+                <ServiceCard key={other.id} service={other} />
+              ))}
+          </div>
           <h2>Česta pitanja</h2>
-          <FAQ />
+          <FAQ items={serviceFaqs(s)} />
         </div>
         <aside className="price-card">
           <span className="eyebrow">VAŠ SLJEDEĆI PROJEKT</span>

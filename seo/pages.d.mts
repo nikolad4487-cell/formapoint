@@ -1,7 +1,9 @@
+import type { SeoData } from './center.mjs';
 import type { Service } from '../src/lib/domain';
 import type { SiteSettings, ContentPage, PortfolioItem } from '../src/lib/admin-tools';
 export interface PublicSnapshot {
   version?: number;
+  seo?: SeoData;
   services: Service[];
   settings: Partial<SiteSettings>;
   pages: ContentPage[];
@@ -18,6 +20,7 @@ export interface SeoPage {
   body: string;
   schema: Record<string, unknown>[];
   redirect?: string;
+  ogImage?: string;
 }
 export const SITE_ORIGIN: string;
 export function escapeHtml(value: unknown): string;
