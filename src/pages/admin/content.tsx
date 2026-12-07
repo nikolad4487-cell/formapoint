@@ -306,7 +306,7 @@ export function PortfolioAdmin() {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Pregledaj PDF <Eye size={15} />
+                      Otvori datoteku <Eye size={15} />
                     </a>
                   )}
                   <Button
@@ -373,7 +373,7 @@ export function PortfolioAdmin() {
             <section className="panel">
               <EmptyState
                 title="Još nema objavljenih radova"
-                description="Dodajte opis i PDF poveznicu ili prenesite datoteku."
+                description="Dodajte opis i poveznicu na datoteku ili prenesite datoteku."
               />
             </section>
           )}
@@ -396,7 +396,7 @@ export function PortfolioAdmin() {
                   description = field(f, 'description');
                 if (file) {
                   if (editing)
-                    throw new Error('Za novu verziju privatnog PDF-a dodajte zaseban novi rad.');
+                    throw new Error('Za novu verziju privatne datoteke dodajte zaseban novi rad.');
                   const body = new FormData();
                   body.set('file', file);
                   body.set('title', title);
@@ -407,7 +407,7 @@ export function PortfolioAdmin() {
                   });
                   if (error || data?.error)
                     throw new Error(
-                      'Prijenos nije dostupan. Objavite admin-tools funkciju ili koristite javnu PDF poveznicu.',
+                      'Prijenos nije dostupan. Objavite admin-tools funkciju ili koristite javnu poveznicu na datoteku.',
                     );
                 } else {
                   const values = editing?.file_path
@@ -426,7 +426,7 @@ export function PortfolioAdmin() {
                 }
                 await cache.invalidateQueries({ queryKey: ['portfolio_items'] });
               },
-              file ? 'PDF je prenesen u karantenu.' : 'Rad je spremljen kao nacrt.',
+              file ? 'Datoteka je prenesena u karantenu.' : 'Rad je spremljen kao nacrt.',
             );
             setBusy(false);
             if (ok) setOpen(false);
@@ -454,7 +454,7 @@ export function PortfolioAdmin() {
           </label>
           {!editing?.file_path && (
             <label>
-              Javna PDF poveznica
+              Javna poveznica na datoteku
               <input
                 name="pdf_url"
                 type="url"
@@ -467,12 +467,8 @@ export function PortfolioAdmin() {
           )}
           {!editing && (
             <label>
-              Ili prenesite PDF (do 20 MB)
-              <input
-                type="file"
-                accept=".pdf,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-              />
+              Ili prenesite datoteku bilo koje vrste (do 20 MiB)
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               <small>
                 Prijenos zahtijeva objavljenu admin-tools funkciju. Datoteka ostaje privatna i u
                 karanteni do stvarne provjere.
@@ -528,7 +524,7 @@ export function PortfolioAdmin() {
       <ConfirmationDialog
         open={!!review}
         onOpenChange={() => setReview(null)}
-        title="Evidentiraj stvarnu provjeru PDF-a"
+        title="Evidentiraj stvarnu provjeru datoteke"
       >
         <form
           onSubmit={async (e) => {

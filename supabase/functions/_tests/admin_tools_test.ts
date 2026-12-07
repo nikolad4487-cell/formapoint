@@ -8,6 +8,8 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
   let jobs: Record<string, unknown>[] = [];
   const calls: string[] = [];
   let sentEmails = 0;
+  const uploaded: { type: string | null; bytes: number[] }[] = [];
+  const portfolioRows: Record<string, unknown>[] = [];
   for (const [key, value] of Object.entries({
     SUPABASE_URL: 'https://edge-test.supabase.invalid',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
@@ -42,6 +44,19 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
     if (url.pathname === '/rest/v1/user_roles')
       return response(role === 'ADMIN' ? [{ role: 'ADMIN' }] : []);
     if (url.pathname === '/rest/v1/rpc/rate_limit') return response(null);
+    if (url.pathname.startsWith('/storage/v1/object/portfolio-files/')) {
+      const request = new Request(input, init);
+      uploaded.push({
+        type: request.headers.get('content-type'),
+        bytes: [...new Uint8Array(await request.arrayBuffer())],
+      });
+      return response({ Key: 'portfolio-file' });
+    }
+    if (url.pathname === '/rest/v1/portfolio_items') {
+      portfolioRows.push(JSON.parse(String(init?.body)));
+      return response(null);
+    }
+
     if (url.pathname === '/rest/v1/rpc/claim_newsletter') {
       const claimed = jobs;
       jobs = [];
@@ -103,6 +118,38 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
       assert.equal(r.status, 200);
       assert.deepEqual(await r.json(), { email_configured: true, invites_available: true });
     });
+    await t.step(
+      'portfolio accepts non-PDF bytes only for administrators and keeps quarantine',
+      async () => {
+        const upload = () => {
+          const form = new FormData();
+          form.set('action', 'portfolio-upload');
+          form.set('title', 'Primjer arhive');
+          form.set('description', 'Sintetički portfolio privitak.');
+          form.set(
+            'file',
+            new File([new Uint8Array([80, 75, 3, 4])], 'rad.zip', { type: 'application/zip' }),
+          );
+          return handler(
+            new Request('https://edge-test.supabase.invalid/functions/v1/admin-tools', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer test-user-token' },
+              body: form,
+            }),
+          );
+        };
+        role = 'CUSTOMER';
+        assert.equal((await upload()).status, 403);
+        assert.equal(uploaded.length, 0);
+        role = 'ADMIN';
+        assert.equal((await upload()).status, 200);
+        assert.deepEqual(uploaded, [{ type: 'application/octet-stream', bytes: [80, 75, 3, 4] }]);
+        assert.equal(portfolioRows[0].scan_status, 'quarantined');
+        assert.equal(portfolioRows[0].published, false);
+        assert.equal(portfolioRows[0].publication_rights, false);
+        assert.ok(String(portfolioRows[0].file_path).endsWith('.zip'));
+      },
+    );
     await t.step('nevaljana cron tajna ne preuzima poslove', async () => {
       role = 'CUSTOMER';
       const before = calls.filter((p) => p.endsWith('claim_newsletter')).length;

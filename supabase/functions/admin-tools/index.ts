@@ -1,3 +1,4 @@
+import { portfolioUpload } from '../_shared/portfolio-file.ts';
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
 const configured = () =>
   Boolean(Deno.env.get('RESEND_API_KEY') && Deno.env.get('EMAIL_FROM') && Deno.env.get('APP_URL'));
@@ -130,27 +131,11 @@ serve(async (req) => {
     return json(req, { ok: true });
   }
   if (action === 'portfolio-upload') {
-    const form = body as FormData,
-      file = form.get('file');
-    const title = String(form.get('title') || '').trim(),
-      description = String(form.get('description') || '').trim();
-    if (
-      !(file instanceof File) ||
-      file.size > 20971520 ||
-      file.size < 5 ||
-      title.length < 3 ||
-      title.length > 150 ||
-      description.length < 10 ||
-      description.length > 10000
-    )
-      throw new Error('InvalidPdf');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new Error('InvalidPdf');
-    const path = `${crypto.randomUUID()}.pdf`;
+    const { title, description, path, bytes, contentType } = await portfolioUpload(
+      body as FormData,
+    );
     await checked(
-      db.storage
-        .from('portfolio-files')
-        .upload(path, bytes, { contentType: 'application/pdf', upsert: false }),
+      db.storage.from('portfolio-files').upload(path, bytes, { contentType, upsert: false }),
     );
     try {
       await checked(

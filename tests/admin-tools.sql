@@ -67,3 +67,5 @@ select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333'
 update public.site_settings set final_payment_days=30;
 select pg_temp.assert_true((select final_payment_window_days=7 from public.orders where id=:'policy_order'),'Promjena postavki ne mijenja prethodne ugovorene rokove');
 reset role;
+
+select pg_temp.assert_true((select not public and file_size_limit=20971520 and allowed_mime_types is null from storage.buckets where id='portfolio-files'),'Portfolio prihvaca sve formate, ostaje privatan i ogranicen na 20 MiB');

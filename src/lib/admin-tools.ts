@@ -245,7 +245,7 @@ export const portfolioSchema = z.object({
   description: z.string().trim().min(10).max(10000),
   pdf_url: https.refine(
     (v) => Boolean(v),
-    'Dodajte javnu PDF poveznicu ili koristite prijenos datoteke.',
+    'Dodajte javnu poveznicu na datoteku ili koristite prijenos datoteke.',
   ),
 });
 export function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
