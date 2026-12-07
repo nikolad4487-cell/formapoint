@@ -20,3 +20,5 @@ Javna objava i dalje zahtijeva stvarni pregled i potvrdu prava. Preuzimanje kori
 ## Provjera
 
 Deno testovi provjeravaju granicu 1 GB bez alokacije gigabajta, stvarnu Storage veličinu, karantenu, uloge i završavanje. SQL testovi provjeravaju privatne ovlasti, graničnu veličinu, nedovršeni prijenos, idempotenciju i očuvanje dovršenog rada pri otkazivanju. Chromium je prenio 32 MiB preko sintetičkog TUS endpointa, simulirao izgubljenu potvrdu dijela i nastavak s HEAD, pratio napredak i otkazivanje. To nije dokaz stvarnog produkcijskog prijenosa od 1 GB. Puna produkcijska aktivacija i globalni Storage limit još nisu potvrđeni.
+
+Signal health potvrđuje postoji li nova evidencija prijenosa. AdmiNova do aktivacije zadržava stari prijenos za datoteke do 20 MiB; veće datoteke ne šalje kroz proxy.

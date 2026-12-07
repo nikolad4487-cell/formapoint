@@ -8,6 +8,7 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
   let jobs: Record<string, unknown>[] = [];
   const calls: string[] = [];
   let sentEmails = 0;
+  let portfolioSchemaReady = true;
   const uploaded: { type: string | null; bytes: number[] }[] = [];
   const portfolioRows: Record<string, unknown>[] = [];
   for (const [key, value] of Object.entries({
@@ -52,6 +53,13 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
       });
       return response({ Key: 'portfolio-file' });
     }
+    if (url.pathname === '/rest/v1/portfolio_uploads')
+      return portfolioSchemaReady
+        ? response([])
+        : new Response(JSON.stringify({ message: 'Missing schema' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          });
     if (url.pathname === '/rest/v1/portfolio_items') {
       portfolioRows.push(JSON.parse(String(init?.body)));
       return response(null);
@@ -116,8 +124,26 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
       role = 'ADMIN';
       const r = await request({ action: 'health' }, 'test-admin-token');
       assert.equal(r.status, 200);
-      assert.deepEqual(await r.json(), { email_configured: true, invites_available: true });
+      assert.deepEqual(await r.json(), {
+        email_configured: true,
+        invites_available: true,
+        portfolio_resumable: true,
+        portfolio_max_bytes: 1073741824,
+      });
     });
+    await t.step(
+      'health keeps legacy operations available while resumable SQL is missing',
+      async () => {
+        portfolioSchemaReady = false;
+        const r = await request({ action: 'health' }, 'test-admin-token');
+        assert.equal(r.status, 200);
+        const data = await r.json();
+        assert.equal(data.portfolio_resumable, false);
+        assert.equal(data.portfolio_max_bytes, 0);
+        assert.equal(data.email_configured, true);
+        portfolioSchemaReady = true;
+      },
+    );
     await t.step(
       'portfolio accepts non-PDF bytes only for administrators and keeps quarantine',
       async () => {

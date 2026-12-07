@@ -103,11 +103,15 @@ serve(async (req) => {
     if (!roles?.length) return json(req, { error: 'Nedopušten pristup' }, 403);
     await checked(db.rpc('rate_limit', { k: `admin-tools:${uid}`, max_hits: 30, seconds: 60 }));
   }
-  if (action === 'health')
+  if (action === 'health') {
+    const readiness = await db.from('portfolio_uploads').select('id').limit(0);
     return json(req, {
       email_configured: configured(),
       invites_available: Boolean(Deno.env.get('APP_URL')),
+      portfolio_resumable: !readiness.error,
+      portfolio_max_bytes: readiness.error ? 0 : 1073741824,
     });
+  }
   if (action === 'invite') {
     const email = String(body.email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
