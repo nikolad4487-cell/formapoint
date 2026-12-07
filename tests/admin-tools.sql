@@ -68,4 +68,17 @@ update public.site_settings set final_payment_days=30;
 select pg_temp.assert_true((select final_payment_window_days=7 from public.orders where id=:'policy_order'),'Promjena postavki ne mijenja prethodne ugovorene rokove');
 reset role;
 
-select pg_temp.assert_true((select not public and file_size_limit=20971520 and allowed_mime_types is null from storage.buckets where id='portfolio-files'),'Portfolio prihvaca sve formate, ostaje privatan i ogranicen na 20 MiB');
+select pg_temp.assert_true((select not public and file_size_limit=1073741824 and allowed_mime_types is null from storage.buckets where id='portfolio-files'),'Portfolio prihvaca sve formate, ostaje privatan i ogranicen na 1 GB');
+
+set role authenticated;
+select pg_temp.expect_error('select * from public.portfolio_uploads','Preglednik ne cita privatne prijenose');
+select pg_temp.expect_error('select public.complete_portfolio_upload(gen_random_uuid(),auth.uid(),1)','Preglednik ne moze potvrditi laznu velicinu');
+reset role;
+select (public.begin_portfolio_upload('33333333-3333-4333-8333-333333333333','Veliki portfolio','Sinteticki opis velikog rada','.zip',1073741824)).id as portfolio_upload_id \gset
+select pg_temp.assert_true((select expected_size=1073741824 and status='pending' from public.portfolio_uploads where id=:'portfolio_upload_id'),'Portfolio prihvaca metapodatke granicne datoteke od 1 GB bez ucitavanja bajtova u bazu');
+select pg_temp.expect_error(format('select public.complete_portfolio_upload(%L,%L,20)',:'portfolio_upload_id','33333333-3333-4333-8333-333333333333'),'Nepotpuna velicina se ne potvrduje');
+select public.complete_portfolio_upload(:'portfolio_upload_id','33333333-3333-4333-8333-333333333333',1073741824) as completed_portfolio_id \gset
+select pg_temp.assert_true(public.complete_portfolio_upload(:'portfolio_upload_id','33333333-3333-4333-8333-333333333333',1073741824)=:'completed_portfolio_id'::uuid,'Ponovljena potvrda ne stvara drugi portfolio zapis');
+select pg_temp.assert_true((select not published and not publication_rights and scan_status='quarantined' from public.portfolio_items where id=:'completed_portfolio_id'),'Velika datoteka ostaje u karanteni');
+select pg_temp.assert_true(public.cancel_portfolio_upload(:'portfolio_upload_id','33333333-3333-4333-8333-333333333333') is null,'Otkazivanje nakon potvrde ne brise dovrseni rad');
+select pg_temp.expect_error('select public.begin_portfolio_upload(''33333333-3333-4333-8333-333333333333'',''Prevelik rad'',''Sinteticki opis velikog rada'',''.zip'',1073741825)','Bajt iznad 1 GB se odbija');

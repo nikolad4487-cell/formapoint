@@ -1,3 +1,4 @@
+import { portfolioResumable } from '../_shared/portfolio-resumable.ts';
 import { portfolioUpload } from '../_shared/portfolio-file.ts';
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
 const configured = () =>
@@ -130,6 +131,12 @@ serve(async (req) => {
     );
     return json(req, { ok: true });
   }
+  if (
+    ['portfolio-upload-start', 'portfolio-upload-complete', 'portfolio-upload-cancel'].includes(
+      String(action),
+    )
+  )
+    return json(req, await portfolioResumable(db, uid, body));
   if (action === 'portfolio-upload') {
     const { title, description, path, bytes, contentType } = await portfolioUpload(
       body as FormData,
