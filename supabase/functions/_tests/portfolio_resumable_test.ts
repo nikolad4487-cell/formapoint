@@ -6,7 +6,7 @@ import {
 } from '../_shared/portfolio-resumable.ts';
 import { admin } from '../_shared/http.ts';
 Deno.test(
-  'Portfolio validates the exact 1 GB boundary using metadata rather than file buffers',
+  'Portfolio validates the exact 50 MB boundary using metadata rather than file buffers',
   () => {
     const input = {
       title: 'Veliki rad',
@@ -14,7 +14,7 @@ Deno.test(
       name: 'projekt.zip',
       size: PORTFOLIO_MAX_SIZE,
     };
-    assert.equal(portfolioMetadata(input).size, 1073741824);
+    assert.equal(portfolioMetadata(input).size, 52428800);
     assert.equal(portfolioMetadata(input).extension, '.zip');
     for (const size of [0, -1, 1.5, PORTFOLIO_MAX_SIZE + 1, NaN])
       assert.throws(() => portfolioMetadata({ ...input, size }));
@@ -27,7 +27,7 @@ Deno.test(
     const oldFetch = globalThis.fetch;
     const uid = '33333333-3333-4333-8333-333333333333',
       id = '22222222-2222-4222-8222-222222222222';
-    let size = 1073741824,
+    let size = 52428800,
       status = 'pending',
       completed = 0;
     let removed = 0;
@@ -43,7 +43,7 @@ Deno.test(
             ? {
                 id,
                 path: 'file.zip',
-                expected_size: 1073741824,
+                expected_size: 52428800,
                 status,
                 portfolio_id: status === 'completed' ? id : null,
                 expires_at: new Date(Date.now() + 3600000).toISOString(),
@@ -59,7 +59,7 @@ Deno.test(
       if (url.pathname === '/storage/v1/object/info/portfolio-files/file.zip')
         return Response.json({ size, content_type: 'application/octet-stream' });
       if (url.pathname === '/rest/v1/rpc/complete_portfolio_upload') {
-        assert.equal((await request.json()).p_size, 1073741824);
+        assert.equal((await request.json()).p_size, 52428800);
         completed++;
         return Response.json(id);
       }
@@ -81,7 +81,7 @@ Deno.test(
             title: 'Veliki rad',
             description: 'Dovoljno dug opis.',
             name: 'rad.zip',
-            size: 1073741824,
+            size: 52428800,
           });
           assert.equal('token' in cap && cap.token, 'OBJECT_ONLY');
         },
@@ -94,8 +94,8 @@ Deno.test(
         );
         assert.equal(completed, 0);
       });
-      await t.step('the exact 1 GB object can finalize after Storage confirms it', async () => {
-        size = 1073741824;
+      await t.step('the exact 50 MB object can finalize after Storage confirms it', async () => {
+        size = 52428800;
         assert.deepEqual(
           await portfolioResumable(db, uid, { action: 'portfolio-upload-complete', upload_id: id }),
           { ok: true, id },

@@ -1,6 +1,6 @@
 -- FormaPoint, projekt heseilggogbtmqeuwlku. Nije za AdmiNova bazu.
 -- Pokrenite CIJELU skriptu, objavite admin-tools i portfolio-download.
--- Globalni Storage limit projekta mora dopustati 1 GB (1073741824 bajta).
+-- Povijesni DB/bucket strop: 1 GB. Efektivni globalni i aplikacijski limit: 50 MiB.
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS supabase_migrations;
 CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations(version text PRIMARY KEY,statements text[],name text);

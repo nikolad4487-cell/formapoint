@@ -1,5 +1,5 @@
 import { admin, checked, uuid } from './http.ts';
-export const PORTFOLIO_MAX_SIZE = 1024 * 1024 * 1024;
+export const PORTFOLIO_MAX_SIZE = 50 * 1024 * 1024;
 export function portfolioMetadata(body: Record<string, unknown>) {
   const title = typeof body.title === 'string' ? body.title.trim() : '',
     description = typeof body.description === 'string' ? body.description.trim() : '';

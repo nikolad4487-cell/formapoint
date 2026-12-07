@@ -109,7 +109,7 @@ serve(async (req) => {
       email_configured: configured(),
       invites_available: Boolean(Deno.env.get('APP_URL')),
       portfolio_resumable: !readiness.error,
-      portfolio_max_bytes: readiness.error ? 0 : 1073741824,
+      portfolio_max_bytes: readiness.error ? 0 : 52428800,
     });
   }
   if (action === 'invite') {

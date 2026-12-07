@@ -488,7 +488,7 @@ export function PortfolioAdmin() {
           )}
           {!editing && (
             <label>
-              Ili prenesite datoteku bilo koje vrste (do 1 GB / 1024 MiB)
+              Ili prenesite datoteku bilo koje vrste (do 50 MB)
               <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               <small>
                 Prijenos zahtijeva objavljenu admin-tools funkciju. Datoteka ostaje privatna i u

@@ -1,13 +1,13 @@
-# Portfolio — sve vrste datoteka do 1 GB
+# Portfolio — sve vrste datoteka do 50 MiB
 
-Portfolio prihvaća neprazne datoteke svih formata do **1 GB (1024 MiB / 1073741824 bajta)**. Prijenos koristi TUS u dijelovima do 6 MiB, s napretkom, ponovnim pokušajima i nastavkom nakon kratkog prekida dok je stranica otvorena. Cijela datoteka ne prolazi kroz Vercel/Edge niti se učitava u njihov RAM. Ne pohranjuje se prijenosni token u localStorage; nastavak nakon zatvaranja stranice nije implementiran.
+Portfolio prihvaća neprazne datoteke svih formata do **50 MiB (52428800 bajta)**. Prijenos koristi TUS u dijelovima do 6 MiB, s napretkom, ponovnim pokušajima i nastavkom nakon kratkog prekida dok je stranica otvorena. Cijela datoteka ne prolazi kroz Vercel/Edge niti se učitava u njihov RAM. Ne pohranjuje se prijenosni token u localStorage; nastavak nakon zatvaranja stranice nije implementiran.
 
 ## Aktivacija na FormaPointu
 
-1. U **FormaPoint** Supabase projektu `heseilggogbtmqeuwlku` postavite globalni **Storage → Settings → File size limit** na najmanje 1 GB. Supabase paket projekta mora podržavati taj limit. Bucket SQL ne mijenja globalni limit niti paket/naplatu.
+1. U **FormaPoint** Supabase projektu `heseilggogbtmqeuwlku` zadržan je globalni **Storage → Settings → File size limit** od 50 MiB. Zahtjev za 1 GB odbijen je odgovorom 402; korisnik je odabrao 50 MB. Paket/naplata nisu mijenjani. Klijent i Edge zasebno ograničavaju veličinu na 52428800 bajta. Povijesna migracija 0030 ima višu DB/bucket granicu od 1 GB; ona ne zaobilazi globalni i aplikacijski limit od 50 MiB.
 2. U istom projektu pokrenite cijeli `public/migracije/202612070029_portfolio_any_file_type.sql`. Generirani paket sada uključuje migracije **0029 i 0030**; ponovna primjena provjerava evidenciju. Ne pokretati u AdmiNova bazi. Četiri rezultata moraju biti true.
 3. U repozitoriju ili preuzetom paketu pokrenite `npx supabase login`, zatim `node scripts/deploy-portfolio.mjs`. Objavljuju se samo `admin-tools` i `portfolio-download`. Token ne slati u chat. Ne koristiti široki deploy:admin.
-4. Izvorna FormaPoint administracija koristi novi klijent iz ove grane; AdmiNova ima zasebno objavljen klijent i metadata API. Osvježite aplikaciju i provjerite prijenos, sigurnosni status i preuzimanje. Produkcijski upload nije potvrđen bez aktivacije.
+4. Izvorna FormaPoint administracija koristi novi klijent iz ove grane; AdmiNova ima zasebno objavljen klijent i metadata API. Osvježite aplikaciju i provjerite prijenos, sigurnosni status i preuzimanje. Stvarni upload korisničkom produkcijskom sesijom nije neovisno provjeren.
 
 ## Kontrola prijenosa
 
@@ -19,6 +19,6 @@ Javna objava i dalje zahtijeva stvarni pregled i potvrdu prava. Preuzimanje kori
 
 ## Provjera
 
-Deno testovi provjeravaju granicu 1 GB bez alokacije gigabajta, stvarnu Storage veličinu, karantenu, uloge i završavanje. SQL testovi provjeravaju privatne ovlasti, graničnu veličinu, nedovršeni prijenos, idempotenciju i očuvanje dovršenog rada pri otkazivanju. Chromium je prenio 32 MiB preko sintetičkog TUS endpointa, simulirao izgubljenu potvrdu dijela i nastavak s HEAD, pratio napredak i otkazivanje. To nije dokaz stvarnog produkcijskog prijenosa od 1 GB. Puna produkcijska aktivacija i globalni Storage limit još nisu potvrđeni.
+Deno testovi provjeravaju granicu 50 MiB bez alokacije velike datoteke, stvarnu Storage veličinu, karantenu, uloge i završavanje. SQL testovi provjeravaju privatne ovlasti, graničnu veličinu, nedovršeni prijenos, idempotenciju i očuvanje dovršenog rada pri otkazivanju. Chromium je prenio 32 MiB preko sintetičkog TUS endpointa, simulirao izgubljenu potvrdu dijela i nastavak s HEAD, pratio napredak i otkazivanje. To nije dokaz stvarnog korisničkog produkcijskog prijenosa. Dana 7.12.2026. obje Edge funkcije objavljene su kao verzija 2 ACTIVE, sadržaj objavljenih funkcija uspoređen je s lokalnim izvorom, SQL evidencija/RPC-ovi i privatni bucket za sve formate potvrđeni su read-only provjerom. Globalni Storage limit potvrđen je kao 52428800 bajta.
 
 Signal health potvrđuje postoji li nova evidencija prijenosa. AdmiNova do aktivacije zadržava stari prijenos za datoteke do 20 MiB; veće datoteke ne šalje kroz proxy.

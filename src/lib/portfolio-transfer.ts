@@ -1,5 +1,5 @@
 import { Upload } from 'tus-js-client';
-export const PORTFOLIO_MAX_SIZE = 1024 * 1024 * 1024;
+export const PORTFOLIO_MAX_SIZE = 50 * 1024 * 1024;
 export const PORTFOLIO_CHUNK_SIZE = 6 * 1024 * 1024;
 const origin = 'https://heseilggogbtmqeuwlku.supabase.co';
 export type PortfolioCapability = { endpoint: string; path: string; token: string };
@@ -9,8 +9,7 @@ export function transferPortfolioFile(
   onProgress: (sent: number, total: number) => void,
   signal?: AbortSignal,
 ) {
-  if (file.size < 1 || file.size > PORTFOLIO_MAX_SIZE)
-    throw Error('Odaberite datoteku do 1 GB (1024 MiB).');
+  if (file.size < 1 || file.size > PORTFOLIO_MAX_SIZE) throw Error('Odaberite datoteku do 50 MB.');
   if (
     capability.endpoint !== origin + '/storage/v1/upload/resumable' ||
     !/^([a-f0-9-]{36})(\.[a-z0-9]{1,16})?$/.test(capability.path) ||

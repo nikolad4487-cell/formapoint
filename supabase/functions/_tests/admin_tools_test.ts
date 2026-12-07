@@ -128,7 +128,7 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
         email_configured: true,
         invites_available: true,
         portfolio_resumable: true,
-        portfolio_max_bytes: 1073741824,
+        portfolio_max_bytes: 52428800,
       });
     });
     await t.step(
