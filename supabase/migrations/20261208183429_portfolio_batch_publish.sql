@@ -8,6 +8,9 @@ as $$
 declare
   item_count integer;
 begin
+  if auth.uid() is null then
+    raise exception 'Potrebna je prijava administratora';
+  end if;
   perform public.assert_admin();
 
   if p_ids is null
