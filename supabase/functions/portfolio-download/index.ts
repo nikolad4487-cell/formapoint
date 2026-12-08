@@ -1,7 +1,8 @@
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
 serve(async (req) => {
-  const { id } = await req.json();
+  const { id, mode = 'download' } = await req.json();
   if (!uuid(id)) throw new Error('InvalidId');
+  if (!['preview', 'download'].includes(mode)) throw new Error('InvalidMode');
   const db = admin();
   const item = await checked(db.from('portfolio_items').select('*').eq('id', id).single());
   if (!item.published || !item.publication_rights || item.scan_status !== 'clean') {
@@ -12,8 +13,13 @@ serve(async (req) => {
     if (!roles?.length) return json(req, { error: 'Nedopušten pristup' }, 403);
   }
   if (!item.file_path) throw new Error('MissingFile');
+  if (mode === 'preview' && !item.file_path.toLowerCase().endsWith('.pdf')) {
+    throw new Error('PreviewIsOnlyAvailableForPdf');
+  }
   const signed = await checked(
-    db.storage.from('portfolio-files').createSignedUrl(item.file_path, 60, { download: true }),
+    db.storage.from('portfolio-files').createSignedUrl(item.file_path, 60, {
+      download: mode === 'download',
+    }),
   );
   if (!signed) throw new Error('MissingSignedUrl');
   const url = new URL(signed.signedUrl);
@@ -27,3 +33,4 @@ serve(async (req) => {
   }
   return json(req, { url: url.toString() });
 });
+

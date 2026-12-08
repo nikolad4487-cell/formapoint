@@ -2,6 +2,21 @@ import { Upload } from 'tus-js-client';
 export const PORTFOLIO_MAX_SIZE = 50 * 1024 * 1024;
 export const PORTFOLIO_CHUNK_SIZE = 6 * 1024 * 1024;
 const origin = 'https://heseilggogbtmqeuwlku.supabase.co';
+const contentTypes: Record<string, string> = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+};
+function fileContentType(file: File) {
+  const extension = file.name.split('.').pop()?.toLowerCase() || '';
+  return file.type && file.type !== 'application/octet-stream'
+    ? file.type
+    : contentTypes[extension] || file.type || 'application/octet-stream';
+}
 export type PortfolioCapability = { endpoint: string; path: string; token: string };
 export function transferPortfolioFile(
   file: File,
@@ -33,7 +48,7 @@ export function transferPortfolioFile(
       metadata: {
         bucketName: 'portfolio-files',
         objectName: capability.path,
-        contentType: 'application/octet-stream',
+        contentType: fileContentType(file),
         cacheControl: '3600',
       },
       onBeforeRequest: (request) => {
@@ -64,3 +79,4 @@ export function transferPortfolioFile(
     upload.start();
   });
 }
+
