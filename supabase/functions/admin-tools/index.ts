@@ -149,7 +149,7 @@ serve(async (req) => {
       db.storage.from('portfolio-files').upload(path, bytes, { contentType, upsert: false }),
     );
     try {
-      await checked(
+      const item = await checked(
         db.from('portfolio_items').insert({
           title,
           description,
@@ -157,13 +157,13 @@ serve(async (req) => {
           scan_status: 'quarantined',
           publication_rights: false,
           published: false,
-        }),
+        }).select('id').single(),
       );
+      return json(req, { ok: true, id: item.id });
     } catch (e) {
       await db.storage.from('portfolio-files').remove([path]);
       throw e;
     }
-    return json(req, { ok: true });
   }
   if (action === 'send-newsletter') {
     if (!configured() || !uuid(body.template_id) || !uuid(body.campaign_id))
