@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { uploadPortfolioFile } from '../../lib/portfolio-upload';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Plus, Eye, Pencil, Trash2, CheckCircle2, Upload, FileText } from 'lucide-react';
@@ -258,6 +259,9 @@ export function ContentPages() {
   );
 }
 export function PortfolioAdmin() {
+  const uploadController = useRef<AbortController | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  useEffect(() => () => uploadController.current?.abort(), []);
   const q = useRows<PortfolioItem>('portfolio_items');
   const cache = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -273,6 +277,7 @@ export function PortfolioAdmin() {
         description="Objavite samo vlastite primjere ili radove za koje imate dopuštenje za javnu objavu."
         actions={
           <Button
+            disabled={busy}
             onClick={() => {
               setEditing(null);
               setFile(null);
@@ -306,7 +311,7 @@ export function PortfolioAdmin() {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Pregledaj PDF <Eye size={15} />
+                      Otvori datoteku <Eye size={15} />
                     </a>
                   )}
                   <Button
@@ -373,7 +378,7 @@ export function PortfolioAdmin() {
             <section className="panel">
               <EmptyState
                 title="Još nema objavljenih radova"
-                description="Dodajte opis i PDF poveznicu ili prenesite datoteku."
+                description="Dodajte opis i poveznicu na datoteku ili prenesite datoteku."
               />
             </section>
           )}
@@ -381,7 +386,10 @@ export function PortfolioAdmin() {
       </AdminData>
       <ConfirmationDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(value) => {
+          if (!value) uploadController.current?.abort();
+          setOpen(value);
+        }}
         title={editing ? 'Uredi rad' : 'Dodaj novi rad'}
       >
         <form
@@ -396,19 +404,17 @@ export function PortfolioAdmin() {
                   description = field(f, 'description');
                 if (file) {
                   if (editing)
-                    throw new Error('Za novu verziju privatnog PDF-a dodajte zaseban novi rad.');
-                  const body = new FormData();
-                  body.set('file', file);
-                  body.set('title', title);
-                  body.set('description', description);
-                  body.set('action', 'portfolio-upload');
-                  const { data, error } = await requireDb().functions.invoke('admin-tools', {
-                    body,
-                  });
-                  if (error || data?.error)
-                    throw new Error(
-                      'Prijenos nije dostupan. Objavite admin-tools funkciju ili koristite javnu PDF poveznicu.',
-                    );
+                    throw new Error('Za novu verziju privatne datoteke dodajte zaseban novi rad.');
+                  uploadController.current = new AbortController();
+                  setUploadProgress(0);
+                  await uploadPortfolioFile(
+                    file,
+                    title,
+                    description,
+                    (sent, total) =>
+                      setUploadProgress(Math.min(100, Math.floor((sent / total) * 100))),
+                    uploadController.current.signal,
+                  );
                 } else {
                   const values = editing?.file_path
                     ? { title, description }
@@ -426,12 +432,27 @@ export function PortfolioAdmin() {
                 }
                 await cache.invalidateQueries({ queryKey: ['portfolio_items'] });
               },
-              file ? 'PDF je prenesen u karantenu.' : 'Rad je spremljen kao nacrt.',
+              file ? 'Datoteka je prenesena u karantenu.' : 'Rad je spremljen kao nacrt.',
             );
+            uploadController.current = null;
             setBusy(false);
             if (ok) setOpen(false);
           }}
         >
+          {busy && file && (
+            <div>
+              <label>
+                Napredak prijenosa
+                <progress max={100} value={uploadProgress} />
+              </label>
+              <p>
+                {uploadProgress === 100 ? '100 % — potvrđivanje datoteke…' : uploadProgress + ' %'}
+              </p>
+              <button type="button" onClick={() => uploadController.current?.abort()}>
+                Otkaži prijenos
+              </button>
+            </div>
+          )}
           <label>
             Naziv rada
             <input
@@ -454,7 +475,7 @@ export function PortfolioAdmin() {
           </label>
           {!editing?.file_path && (
             <label>
-              Javna PDF poveznica
+              Javna poveznica na datoteku
               <input
                 name="pdf_url"
                 type="url"
@@ -467,12 +488,8 @@ export function PortfolioAdmin() {
           )}
           {!editing && (
             <label>
-              Ili prenesite PDF (do 20 MB)
-              <input
-                type="file"
-                accept=".pdf,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-              />
+              Ili prenesite datoteku bilo koje vrste (do 50 MB)
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               <small>
                 Prijenos zahtijeva objavljenu admin-tools funkciju. Datoteka ostaje privatna i u
                 karanteni do stvarne provjere.
@@ -528,7 +545,7 @@ export function PortfolioAdmin() {
       <ConfirmationDialog
         open={!!review}
         onOpenChange={() => setReview(null)}
-        title="Evidentiraj stvarnu provjeru PDF-a"
+        title="Evidentiraj stvarnu provjeru datoteke"
       >
         <form
           onSubmit={async (e) => {

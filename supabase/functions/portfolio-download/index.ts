@@ -13,7 +13,7 @@ serve(async (req) => {
   }
   if (!item.file_path) throw new Error('MissingFile');
   const signed = await checked(
-    db.storage.from('portfolio-files').createSignedUrl(item.file_path, 60),
+    db.storage.from('portfolio-files').createSignedUrl(item.file_path, 60, { download: true }),
   );
   if (!signed) throw new Error('MissingSignedUrl');
   const url = new URL(signed.signedUrl);

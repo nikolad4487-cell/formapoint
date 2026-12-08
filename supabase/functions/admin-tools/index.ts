@@ -1,3 +1,5 @@
+import { portfolioResumable } from '../_shared/portfolio-resumable.ts';
+import { portfolioUpload } from '../_shared/portfolio-file.ts';
 import { admin, checked, env, json, serve, user, uuid } from '../_shared/http.ts';
 const configured = () =>
   Boolean(Deno.env.get('RESEND_API_KEY') && Deno.env.get('EMAIL_FROM') && Deno.env.get('APP_URL'));
@@ -101,11 +103,15 @@ serve(async (req) => {
     if (!roles?.length) return json(req, { error: 'Nedopušten pristup' }, 403);
     await checked(db.rpc('rate_limit', { k: `admin-tools:${uid}`, max_hits: 30, seconds: 60 }));
   }
-  if (action === 'health')
+  if (action === 'health') {
+    const readiness = await db.from('portfolio_uploads').select('id').limit(0);
     return json(req, {
       email_configured: configured(),
       invites_available: Boolean(Deno.env.get('APP_URL')),
+      portfolio_resumable: !readiness.error,
+      portfolio_max_bytes: readiness.error ? 0 : 52428800,
     });
+  }
   if (action === 'invite') {
     const email = String(body.email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
@@ -129,31 +135,21 @@ serve(async (req) => {
     );
     return json(req, { ok: true });
   }
-  if (action === 'portfolio-upload') {
-    const form = body as FormData,
-      file = form.get('file');
-    const title = String(form.get('title') || '').trim(),
-      description = String(form.get('description') || '').trim();
-    if (
-      !(file instanceof File) ||
-      file.size > 20971520 ||
-      file.size < 5 ||
-      title.length < 3 ||
-      title.length > 150 ||
-      description.length < 10 ||
-      description.length > 10000
+  if (
+    ['portfolio-upload-start', 'portfolio-upload-complete', 'portfolio-upload-cancel'].includes(
+      String(action),
     )
-      throw new Error('InvalidPdf');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new Error('InvalidPdf');
-    const path = `${crypto.randomUUID()}.pdf`;
+  )
+    return json(req, await portfolioResumable(db, uid, body));
+  if (action === 'portfolio-upload') {
+    const { title, description, path, bytes, contentType } = await portfolioUpload(
+      body as FormData,
+    );
     await checked(
-      db.storage
-        .from('portfolio-files')
-        .upload(path, bytes, { contentType: 'application/pdf', upsert: false }),
+      db.storage.from('portfolio-files').upload(path, bytes, { contentType, upsert: false }),
     );
     try {
-      await checked(
+      const item = await checked(
         db.from('portfolio_items').insert({
           title,
           description,
@@ -161,13 +157,13 @@ serve(async (req) => {
           scan_status: 'quarantined',
           publication_rights: false,
           published: false,
-        }),
+        }).select('id').single(),
       );
+      return json(req, { ok: true, id: item.id });
     } catch (e) {
       await db.storage.from('portfolio-files').remove([path]);
       throw e;
     }
-    return json(req, { ok: true });
   }
   if (action === 'send-newsletter') {
     if (!configured() || !uuid(body.template_id) || !uuid(body.campaign_id))

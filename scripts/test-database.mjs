@@ -48,6 +48,13 @@ try {
   for (const file of readdirSync('supabase/migrations')
     .filter((x) => x.endsWith('.sql'))
     .sort()) {
+    if (file === '202612070029_portfolio_any_file_type.sql') {
+      const upgrade = readFileSync('public/migracije/' + file, 'utf8');
+      sql(upgrade);
+      sql(upgrade);
+      continue;
+    }
+    if (file === '202612070030_portfolio_resumable_1gb.sql') continue;
     // Owner IDs for 021 are created below; 022 must follow 021.
     if (
       [
