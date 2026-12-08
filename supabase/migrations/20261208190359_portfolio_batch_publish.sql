@@ -53,3 +53,4 @@ $$;
 
 revoke all on function public.publish_portfolio_batch(uuid[], text) from public, anon, authenticated;
 grant execute on function public.publish_portfolio_batch(uuid[], text) to authenticated;
+
