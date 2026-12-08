@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, ArrowUpRight } from 'lucide-react';
+import { FileText, Download, Eye } from 'lucide-react';
 import { usePublishedPage } from '../hooks/use-site-settings';
 import { PageHeader, EmptyState, LoadingSkeleton, ErrorState } from '../components/common';
 import { Button } from '../components/ui/button';
@@ -61,6 +61,34 @@ export function PublicPortfolio() {
       return data as PortfolioItem[];
     },
   });
+  function openPortfolioFile(item: PortfolioItem, mode: 'preview' | 'download') {
+    void (async () => {
+      setBusy(item.id);
+      const popup = mode === 'preview' ? window.open('about:blank', '_blank') : null;
+      const succeeded = await action(async () => {
+        const data = await invoke<{ url: string }>('portfolio-download', { id: item.id, mode });
+        const url = new URL(data.url);
+        if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Neispravna poveznica');
+        if (mode === 'preview') {
+          const response = await fetch(url.toString());
+          if (!response.ok) throw new Error('PDF trenutačno nije dostupan.');
+          const pdf = new Blob([await response.blob()], { type: 'application/pdf' });
+          const previewUrl = URL.createObjectURL(pdf);
+          if (popup) popup.location.href = previewUrl;
+          else window.location.href = previewUrl;
+          window.setTimeout(() => URL.revokeObjectURL(previewUrl), 60_000);
+        } else {
+          const a = document.createElement('a');
+          a.href = url.toString();
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.click();
+        }
+      }, mode === 'preview' ? 'PDF je otvoren za pregled.' : 'Preuzimanje je započelo.');
+      if (!succeeded) popup?.close();
+      setBusy('');
+    })();
+  }
   return (
     <div className="container section">
       <PageHeader
@@ -81,40 +109,37 @@ export function PublicPortfolio() {
               </span>
               <h2>{p.title}</h2>
               <p>{p.description}</p>
-              {p.pdf_url ? (
-                <a
-                  className="button button-outline"
-                  href={p.pdf_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {portfolioIsPdf(p) ? (
+                <div
+                  className="portfolio-actions"
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 'auto' }}
                 >
-                  Pogledaj PDF <ArrowUpRight size={16} />
+                  {p.pdf_url ? (
+                    <a className="button button-outline" href={p.pdf_url} target="_blank" rel="noopener noreferrer">
+                      Pregledaj <Eye size={16} />
+                    </a>
+                  ) : (
+                    <Button variant="outline" disabled={busy === p.id} onClick={() => void openPortfolioFile(p, 'preview')}>
+                      Pregledaj <Eye size={16} />
+                    </Button>
+                  )}
+                  {p.pdf_url ? (
+                    <a className="button button-outline" href={p.pdf_url} download>
+                      Preuzmi <Download size={16} />
+                    </a>
+                  ) : (
+                    <Button variant="outline" disabled={busy === p.id} onClick={() => void openPortfolioFile(p, 'download')}>
+                      Preuzmi <Download size={16} />
+                    </Button>
+                  )}
+                </div>
+              ) : p.pdf_url ? (
+                <a className="button button-outline" href={p.pdf_url} download>
+                  Preuzmi <Download size={16} />
                 </a>
               ) : (
-                <Button
-                  variant="outline"
-                  disabled={busy === p.id}
-                  onClick={() =>
-                    void (async () => {
-                      setBusy(p.id);
-                      await action(async () => {
-                        const data = await invoke<{ url: string }>('portfolio-download', {
-                          id: p.id,
-                        });
-                        const url = new URL(data.url);
-                        if (!['https:', 'http:'].includes(url.protocol))
-                          throw new Error('Neispravna poveznica');
-                        const a = document.createElement('a');
-                        a.href = url.toString();
-                        a.target = '_blank';
-                        a.rel = 'noopener noreferrer';
-                        a.click();
-                      });
-                      setBusy('');
-                    })()
-                  }
-                >
-                  Otvori PDF
+                <Button variant="outline" disabled={busy === p.id} onClick={() => void openPortfolioFile(p, 'download')}>
+                  Preuzmi <Download size={16} />
                 </Button>
               )}
             </article>
@@ -130,6 +155,11 @@ export function PublicPortfolio() {
       )}
     </div>
   );
+}
+
+function portfolioIsPdf(item: PortfolioItem) {
+  if (!item.file_path) return Boolean(item.pdf_url);
+  return item.file_path.split('/').pop()?.toLowerCase().endsWith('.pdf') ?? false;
 }
 export function NewsletterUnsubscribe() {
   const [params] = useSearchParams();
@@ -176,3 +206,4 @@ export function NewsletterUnsubscribe() {
     </div>
   );
 }
+
