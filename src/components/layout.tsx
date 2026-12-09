@@ -57,6 +57,7 @@ export function PublicHeader() {
               ['/usluge', 'Usluge'],
               ['/kako-funkcionira', 'Kako funkcionira'],
               ['/cjenik', 'Cjenik'],
+              ['/portfolio', 'Portfolio'],
               ['/kontakt', 'Kontakt'],
               ['/blog', 'Blog'],
             ].map(([to, label]) => (
