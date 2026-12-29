@@ -506,6 +506,10 @@ export function renderHtml(
   { preview = false, googleVerification = '', bingVerification = '' } = {},
 ) {
   const indexable = page.indexable && !preview;
+  const adsenseVerification =
+    indexable && page.canonical === `${SITE_ORIGIN}/`
+      ? '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7801390256645241" crossorigin="anonymous"></script>'
+      : '';
   const meta = `<meta id="fp-description" name="description" content="${escapeHtml(page.description)}"><meta id="fp-robots" name="robots" content="${indexable ? 'index,follow' : 'noindex,follow'}">${page.canonical ? `<link id="fp-canonical" rel="canonical" href="${escapeHtml(page.canonical)}">` : ''}<meta id="fp-og-title" property="og:title" content="${escapeHtml(page.title)}"><meta id="fp-og-description" property="og:description" content="${escapeHtml(page.description)}"><meta id="fp-og-type" property="og:type" content="${page.schema.some((s) => s['@type'] === 'BlogPosting') ? 'article' : 'website'}"><meta id="fp-og-url" property="og:url" content="${escapeHtml(page.canonical || SITE_ORIGIN)}"><meta property="og:image" content="${escapeHtml(page.ogImage || SITE_ORIGIN + '/og-formapoint.png')}"><meta name="twitter:image" content="${escapeHtml(page.ogImage || SITE_ORIGIN + '/og-formapoint.png')}"><meta property="og:site_name" content="FormaPoint"><meta property="og:locale" content="hr_HR"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeHtml(page.title)}"><meta name="twitter:description" content="${escapeHtml(page.description)}">${googleVerification ? `<meta name="google-site-verification" content="${escapeHtml(googleVerification)}">` : ''}${bingVerification ? `<meta name="msvalidate.01" content="${escapeHtml(bingVerification)}">` : ''}${indexable ? `<script id="fp-jsonld" type="application/ld+json">${safeJson({ '@context': 'https://schema.org', '@graph': page.schema })}</script>` : ''}`;
   const footer = `<footer class="public-footer"><div class="container">${link('/', 'FormaPoint')} · ${link('/kontakt', 'Kontakt')} · ${link('/portfolio', 'Portfolio')} · ${link('/blog', 'Blog')} · ${link('/recenzije', 'Recenzije')}${snapshot.settings?.public_contact_email ? p(snapshot.settings.public_contact_email) : ''}</div></footer>`;
   const body = `<div class="public-shell seo-initial"><header class="public-header"><div class="container header-inner">${link('/', 'FormaPoint')}<nav aria-label="Glavna navigacija">${link('/usluge', 'Usluge')} ${link('/cjenik', 'Cjenik')} ${link('/kako-funkcionira', 'Kako funkcionira')} ${link('/kontakt', 'Kontakt')}</nav></div></header><main class="container section" id="sadrzaj">${page.body}<noscript><p>Za dodavanje u košaricu i kupnju uključite JavaScript. Za upite otvorite ${link('/kontakt', 'kontakt')}.</p></noscript></main>${footer}</div>`;
@@ -517,7 +521,7 @@ export function renderHtml(
       '',
     )
     .replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi, '')
-    .replace('</head>', () => `${meta}</head>`)
+    .replace('</head>', () => `${meta}${adsenseVerification}</head>`)
     .replace(
       /<div id="root">\s*<\/div>/,
       () =>
