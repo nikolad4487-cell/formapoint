@@ -159,6 +159,7 @@ serve(async (req) => {
           published: false,
         }).select('id').single(),
       );
+      if (!item) throw new Error('PortfolioItemMissing');
       return json(req, { ok: true, id: item.id });
     } catch (e) {
       await db.storage.from('portfolio-files').remove([path]);

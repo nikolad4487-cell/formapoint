@@ -63,7 +63,7 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
           });
     if (url.pathname === '/rest/v1/portfolio_items') {
       portfolioRows.push(JSON.parse(String(init?.body)));
-      return response(null);
+      return response({ id: '44444444-4444-4444-8444-444444444444' });
     }
 
     if (url.pathname === '/rest/v1/rpc/claim_newsletter') {
