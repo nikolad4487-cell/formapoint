@@ -95,7 +95,7 @@ export function isPrivatePath(path) {
   }
   return (
     /^\/(?:app|admin|api)(?:\/|$)/.test(path) ||
-    /^\/(?:prijava|registracija|kupnja-kao-gost|zaboravljena-lozinka|reset-lozinke|potvrda-emaila|odjava-newslettera|dizajn-sustav)(?:\/|$)/.test(
+    /^\/(?:prijava|auth-nastavak|registracija|kupnja-kao-gost|zaboravljena-lozinka|reset-lozinke|potvrda-emaila|odjava-newslettera|dizajn-sustav)(?:\/|$)/.test(
       path,
     )
   );

@@ -35,6 +35,7 @@ Deno.test('Admin Edge provjerava identitet, ulogu i odjavu prije bilo kakvog sla
           headers: { 'Content-Type': 'application/json' },
         }),
       );
+    if (url.pathname === '/rest/v1/rpc/fp_auth_security_status') return response({ allowed:true,requires_mfa:false,needs_profile:false });
     if (url.pathname === '/auth/v1/user')
       return response({
         id: '33333333-3333-4333-8333-333333333333',

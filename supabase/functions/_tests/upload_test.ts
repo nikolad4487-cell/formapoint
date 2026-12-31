@@ -26,6 +26,7 @@ Deno.test(
         url = new URL(req.url);
       const json = (value: unknown) =>
         new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
+      if (url.pathname === '/rest/v1/rpc/fp_auth_security_status') return json({ allowed:true,requires_mfa:false,needs_profile:false });
       if (url.pathname === '/auth/v1/user')
         return json({ id: uid, aud: 'authenticated', role: 'authenticated' });
       if (url.pathname === '/rest/v1/orders') return json({ user_id: uid });

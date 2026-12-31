@@ -10,14 +10,16 @@ async function call({token='valid-user-token',body={},origin='https://formapoint
   let output;const headers={};const res={setHeader:(key,value)=>headers[key]=value,end:raw=>output=JSON.parse(raw)};
   await handler({method,body,headers:{...(origin?{origin}:{}),...(token?{authorization:'Bearer '+token}:{})}},res);return {status:res.statusCode,body:output,headers};
 }
-function mock({account=user,users,upstreamStatus=200}={}){
+function mock({account=user,users,upstreamStatus=200,security={allowed:true,requires_mfa:false,needs_profile:false}}={}){
   const calls=[];
   globalThis.fetch=async(url,options)=>{
     calls.push({url:String(url),options});
     if(String(url).startsWith('https://source-test.supabase.co/')){
       assert.equal(options.headers.apikey,'server-key-must-stay-private');
       if(String(url).includes('/admin/users'))return Response.json({users:users??[user]});
-      assert.equal(options.headers.Authorization,'Bearer valid-user-token');return Response.json(account);
+      assert.equal(options.headers.Authorization,'Bearer valid-user-token');
+      if(String(url).includes('/rpc/fp_auth_security_status'))return Response.json(security);
+      return Response.json(account);
     }
     assert.equal(url,'https://webmailhr.com/api/integrations/formapoint/provision');
     assert.equal(options.headers.Authorization,undefined);
@@ -30,7 +32,7 @@ function mock({account=user,users,upstreamStatus=200}={}){
 }
 test('Own verified session provisions only its live source identity without trusting metadata roles',async()=>{
   const calls=mock();const r=await call();assert.equal(r.status,200);assert.equal(r.body.address,'alice.123456789abcdef0@formapoint.online');
-  const forwarded=JSON.parse(calls[1].options.body);assert.equal(forwarded.project,'source-test');assert.deepEqual(forwarded.users,[{id:user.id,email:user.email,name:'Alice Test',confirmed:true,anonymous:false}]);
+  const forwarded=JSON.parse(calls[2].options.body);assert.equal(forwarded.project,'source-test');assert.deepEqual(forwarded.users,[{id:user.id,email:user.email,name:'Alice Test',confirmed:true,anonymous:false}]);
   assert.equal(r.headers['Cache-Control'],'no-store');
 });
 test('Unauthenticated, cross-origin, guest and unconfirmed calls cannot provision',async()=>{
@@ -72,3 +74,5 @@ test('Targeted registration inspection never forwards unconfirmed accounts or ot
   if(confirmed)assert.deepEqual(JSON.parse(forwarded[0].options.body).users.map(u=>u.email),[user.email]);
  }
 });
+
+test('MFA or incomplete Google profiles cannot provision using AAL1',async()=>{for(const security of [{allowed:false,requires_mfa:true,needs_profile:false},{allowed:false,requires_mfa:false,needs_profile:true},null]){const calls=mock({security});assert.equal((await call()).status,403);assert.equal(calls.length,2);}});

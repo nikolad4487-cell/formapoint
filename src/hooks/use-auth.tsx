@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { db } from '../lib/supabase';
 import type { Role } from '../lib/domain';
+import {
+  accountSecurityEnabled,
+  readAccountSecurity,
+  type AccountSecurity,
+} from '../lib/account-security';
 import { provisionWebmail, type WebmailMailbox } from '../lib/webmail';
 const AuthContext = createContext<{
   session: Session | null;
@@ -14,6 +19,8 @@ const AuthContext = createContext<{
   webmailLoading: boolean;
   webmailError: string | null;
   retryWebmail: () => void;
+  security: AccountSecurity | null;
+  refreshSecurity: () => void;
 }>({
   session: null,
   role: 'CUSTOMER',
@@ -23,12 +30,16 @@ const AuthContext = createContext<{
   webmailLoading: false,
   webmailError: null,
   retryWebmail: () => {},
+  security: null,
+  refreshSecurity: () => {},
 });
 export function AuthProvider({ children }: { children: ReactNode }) {
   const cache = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<Role>('CUSTOMER');
   const [loading, setLoading] = useState(Boolean(db));
+  const [security, setSecurity] = useState<AccountSecurity | null>(null);
+  const [securityRevision, setSecurityRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [webmail, setWebmail] = useState<WebmailMailbox | null>(null),
     [webmailLoading, setWebmailLoading] = useState(false),
@@ -37,7 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setWebmail(null);
     setWebmailError(null);
-    if (!session?.access_token || session.user.is_anonymous || !session.user.email_confirmed_at) {
+    if (
+      !session?.access_token ||
+      session.user.is_anonymous ||
+      !session.user.email_confirmed_at ||
+      (accountSecurityEnabled && !security?.allowed)
+    ) {
       setWebmailLoading(false);
       return;
     }
@@ -61,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session?.user.email_confirmed_at,
     session?.access_token,
     webmailRetry,
+    security?.allowed,
   ]);
   useEffect(() => {
     if (!db) return;
@@ -69,29 +86,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Keep this local to the subscription lifetime so StrictMode's new effect
     // still completes its own initial permission check.
     let currentUser: string | null | undefined;
+    let currentToken: string | null | undefined;
+    let priorAllowed: boolean | undefined;
 
-    async function apply(next: Session | null) {
+    async function apply(next: Session | null, force = false) {
       const nextUser = next?.user.id ?? null;
+      const nextToken = next?.access_token ?? null;
       setSession(next);
-      // Supabase emits SIGNED_IN again on tab focus and TOKEN_REFRESHED when
-      // renewing credentials. Neither changes the owner of the mounted forms.
-      // Do not reset permissions/loading, cancel the initial check, or clear
-      // queries unless the actual account changes.
-      if (currentUser === nextUser) return;
+      if (!force && currentUser === nextUser && currentToken === nextToken) return;
       const current = ++revision;
-      if (currentUser !== undefined) void cache.resetQueries();
-      if (currentUser) sessionStorage.removeItem(`fp-draft:${currentUser}`);
-      currentUser = nextUser;
-      setRole('CUSTOMER');
-      setError(null);
-      if (next) {
-        setLoading(true);
-        const result = await db!.from('user_roles').select('role').eq('user_id', next.user.id);
-        if (!alive || revision !== current) return;
-        if (result.error) setError('Nije moguće provjeriti ovlasti. Pokušajte ponovno.');
-        else if (result.data?.some((x) => x.role === 'ADMIN')) setRole('ADMIN');
+      const changed = currentUser !== nextUser;
+      if (changed) {
+        if (currentUser !== undefined) cache.clear();
+        if (currentUser) sessionStorage.removeItem(`fp-draft:${currentUser}`);
+        setRole('CUSTOMER');
+        setSecurity(null);
+        priorAllowed = undefined;
       }
-      if (alive && revision === current) setLoading(false);
+      currentUser = nextUser;
+      currentToken = nextToken;
+      if (changed || priorAllowed === undefined) setLoading(Boolean(next));
+      setError(null);
+      try {
+        const state = next && accountSecurityEnabled ? await readAccountSecurity() : null;
+        if (!alive || revision !== current) return;
+        if (next && accountSecurityEnabled && !state?.allowed) {
+          if (priorAllowed !== false) cache.clear();
+          priorAllowed = false;
+          setRole('CUSTOMER');
+          setSecurity(state);
+          setWebmail(null);
+          return;
+        }
+        if (next && (changed || priorAllowed !== true)) {
+          const result = await db!.from('user_roles').select('role').eq('user_id', next.user.id);
+          if (!alive || revision !== current) return;
+          if (result.error) throw result.error;
+          setRole(result.data?.some((x) => x.role === 'ADMIN') ? 'ADMIN' : 'CUSTOMER');
+        }
+        priorAllowed = Boolean(next);
+        setSecurity(state);
+      } catch {
+        if (!alive || revision !== current) return;
+        cache.clear();
+        setSecurity(null);
+        setRole('CUSTOMER');
+        setError('Nije moguće provjeriti ovlasti i sigurnost računa. Pokušajte ponovno.');
+      } finally {
+        if (alive && revision === current) setLoading(false);
+      }
     }
     void db.auth.getSession().then(({ data, error }) => {
       if (!alive) return;
@@ -102,17 +145,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const {
       data: { subscription },
-    } = db.auth.onAuthStateChange((_event, next) => {
+    } = db.auth.onAuthStateChange((event, next) => {
       if (alive)
         queueMicrotask(() => {
-          if (alive) void apply(next);
+          if (alive) void apply(next, accountSecurityEnabled && event === 'SIGNED_IN');
         });
     });
     return () => {
       alive = false;
       subscription.unsubscribe();
     };
-  }, [cache]);
+  }, [cache, securityRevision]);
   return (
     <AuthContext.Provider
       value={{
@@ -124,6 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         webmailLoading,
         webmailError,
         retryWebmail: () => setWebmailRetry((x) => x + 1),
+        security,
+        refreshSecurity: () => setSecurityRevision((x) => x + 1),
       }}
     >
       {children}

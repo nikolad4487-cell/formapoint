@@ -1,3 +1,11 @@
+import {
+  accountSecurityEnabled,
+  authContinuation,
+  beginOAuth,
+  clearOAuthContext,
+  readAccountSecurity,
+} from '../lib/account-security';
+import { useAuth } from '../hooks/use-auth';
 import { isAdminPortal, loginDestination } from '../lib/portal';
 import { validBirthday } from '../lib/birthday';
 import { BirthdayFields } from '../components/birthday-fields';
@@ -43,6 +51,8 @@ export function AuthPage({
   mode?: 'login' | 'register' | 'forgot' | 'reset' | 'confirm';
 }) {
   const adminPortal = isAdminPortal();
+  const { session } = useAuth();
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [birthdayError, setBirthdayError] = useState('');
   const [needsUpgrade, setNeedsUpgrade] = useState(false);
   const [birthday, setBirthday] = useState({ day: 0, month: 0, year: 0 });
@@ -58,6 +68,12 @@ export function AuthPage({
   const [cartFailure, setCartFailure] = useState(false);
   const [retryingCart, setRetryingCart] = useState(false);
   async function continuePurchase() {
+    if (accountSecurityEnabled && !(await readAccountSecurity()).allowed) {
+      navigate(authContinuation(location.state?.from, adminPortal, selection), {
+        replace: true,
+      });
+      return;
+    }
     if (adminPortal) {
       navigate(loginDestination(location.state?.from, true), { replace: true });
       return;
@@ -83,7 +99,9 @@ export function AuthPage({
       }
       return;
     }
-    navigate(loginDestination(location.state?.from, adminPortal), { replace: true });
+    navigate(loginDestination(location.state?.from, adminPortal), {
+      replace: true,
+    });
   }
   const registerMode = mode === 'register';
   const passwordMode = ['login', 'register', 'reset'].includes(mode);
@@ -154,7 +172,10 @@ export function AuthPage({
       }
       const auth = requireDb().auth;
       if (mode === 'login') {
-        const { error } = await auth.signInWithPassword({ email: v.email, password: v.password });
+        const { error } = await auth.signInWithPassword({
+          email: v.email,
+          password: v.password,
+        });
         if (error) throw error;
         await continuePurchase();
       }
@@ -179,7 +200,10 @@ export function AuthPage({
             data: metadata,
           });
           if (updated.error) throw updated.error;
-          const signed = await auth.signInWithPassword({ email: v.email, password: v.password });
+          const signed = await auth.signInWithPassword({
+            email: v.email,
+            password: v.password,
+          });
           if (signed.error) throw signed.error;
         } else {
           const { data, error } = await auth.signUp({
@@ -281,6 +305,54 @@ export function AuthPage({
           </p>
         )}
         {!configured && <Unavailable />}
+        {accountSecurityEnabled &&
+          !adminPortal &&
+          (mode === 'login' || registerMode) &&
+          (session?.user.is_anonymous ? (
+            <p className="notice">
+              Prvo spremite postojeći račun gosta e-mailom i lozinkom kako biste zadržali narudžbe.
+              Google možete povezati nakon registracije.
+            </p>
+          ) : (
+            <>
+              <Button
+                className="fp-google-button"
+                type="button"
+                variant="outline"
+                disabled={!configured || googleBusy || isSubmitting}
+                onClick={async () => {
+                  if (googleBusy) return;
+                  setGoogleBusy(true);
+                  setError('');
+                  try {
+                    const { error } = await requireDb().auth.signInWithOAuth({
+                      provider: 'google',
+                      options: {
+                        redirectTo: beginOAuth(location.state?.from, selection),
+                        queryParams: { prompt: 'select_account' },
+                      },
+                    });
+                    if (error) throw error;
+                  } catch {
+                    clearOAuthContext();
+                    setError(
+                      'Google prijava nije dostupna. Pokušajte ponovno ili se prijavite e-mailom.',
+                    );
+                    setGoogleBusy(false);
+                  }
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{ fontWeight: 700, color: '#4285F4', fontSize: 19 }}
+                >
+                  G
+                </span>{' '}
+                Nastavi s Googleom
+              </Button>
+              <p className="auth-switch">ili nastavite e-mailom</p>
+            </>
+          ))}
         {mode === 'confirm' ? (
           <>
             <div className="notice">
@@ -357,7 +429,10 @@ export function AuthPage({
                     const element = e.target as unknown as HTMLInputElement | HTMLSelectElement;
                     const key = element.name.replace('birthday_', '') as 'day' | 'month' | 'year';
                     if (['day', 'month', 'year'].includes(key))
-                      setBirthday((previous) => ({ ...previous, [key]: Number(element.value) }));
+                      setBirthday((previous) => ({
+                        ...previous,
+                        [key]: Number(element.value),
+                      }));
                   }}
                 >
                   <legend>Datum rođenja (obavezno)</legend>
@@ -430,7 +505,7 @@ export function AuthPage({
                 {notice}
               </p>
             )}
-            <Button disabled={!configured || isSubmitting} type="submit">
+            <Button disabled={!configured || isSubmitting || googleBusy} type="submit">
               {isSubmitting
                 ? 'Slanje…'
                 : {

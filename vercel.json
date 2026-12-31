@@ -37,7 +37,7 @@
       }
     },
     {
-      "src": "^/(?:prijava|registracija|kupnja-kao-gost|zaboravljena-lozinka|reset-lozinke|potvrda-emaila|odjava-newslettera|dizajn-sustav)(?:/)?$",
+      "src": "^/(?:prijava|auth-nastavak|registracija|kupnja-kao-gost|zaboravljena-lozinka|reset-lozinke|potvrda-emaila|odjava-newslettera|dizajn-sustav)(?:/)?$",
       "dest": "/index.html",
       "headers": {
         "X-Robots-Tag": "noindex, nofollow"

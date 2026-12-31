@@ -58,6 +58,8 @@ import {
   NotFound,
 } from './pages/public';
 import { AuthPage } from './pages/auth';
+import { AuthContinuePage } from './pages/auth-continue';
+import { AccountSecurityBoundary } from './components/account-security-boundary';
 import {
   DashboardPage,
   OrdersPage,
@@ -164,6 +166,7 @@ function App() {
             <Route path="kontakt" element={<ContactPage />} />
             <Route path="kupnja-kao-gost" element={<GuestPage />} />
             <Route path="prijava" element={<AuthPage />} />
+            <Route path="auth-nastavak" element={<AuthContinuePage />} />
             <Route path="registracija" element={<AuthPage mode="register" />} />
             <Route path="zaboravljena-lozinka" element={<AuthPage mode="forgot" />} />
             <Route path="reset-lozinke" element={<AuthPage mode="reset" />} />
@@ -234,8 +237,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <BrowserRouter>
             <PortalBoundary>
-              <App />
-              {!isAdminPortal() && <AIAssistant />}
+              <AccountSecurityBoundary>
+                <App />
+                {!isAdminPortal() && <AIAssistant />}
+              </AccountSecurityBoundary>
             </PortalBoundary>
           </BrowserRouter>
           <Toaster position="bottom-right" richColors closeButton />

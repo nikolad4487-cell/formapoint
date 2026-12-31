@@ -29,6 +29,25 @@ export async function user(req: Request) {
   if (!token) throw new Error('Prijava je potrebna');
   const { data, error } = await admin().auth.getUser(token);
   if (error || !data.user) throw new Error('Sesija nije važeća');
+  // The app's AAL and onboarding checks must also protect every privileged Edge
+  // Function. Use the actual caller JWT, not the service-role authorization.
+  const security = await fetch(
+    new URL('/rest/v1/rpc/fp_auth_security_status', env('SUPABASE_URL')),
+    {
+      method: 'POST',
+      headers: {
+        apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      redirect: 'error',
+    },
+  );
+  if (!security.ok) throw new Error('Provjera sigurnosti računa nije dostupna');
+  const state = await security.json();
+  if (state?.allowed !== true || state.requires_mfa !== false || state.needs_profile !== false)
+    throw new Error('Potrebna je dodatna potvrda ili dovršavanje profila');
   return data.user;
 }
 export function serve(fn: (req: Request) => Promise<Response>) {
@@ -41,7 +60,9 @@ export function serve(fn: (req: Request) => Promise<Response>) {
       console.error(e instanceof Error ? e.name : 'RequestError');
       return json(
         req,
-        { error: 'Zahtjev nije uspio. Provjerite ovlasti, podatke i dostupnost integracije.' },
+        {
+          error: 'Zahtjev nije uspio. Provjerite ovlasti, podatke i dostupnost integracije.',
+        },
         400,
       );
     }
