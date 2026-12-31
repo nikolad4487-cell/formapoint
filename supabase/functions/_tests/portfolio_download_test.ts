@@ -26,6 +26,7 @@ Deno.test(
           publication_rights: published,
           scan_status: published ? 'clean' : 'quarantined',
         });
+      if (url.pathname === '/rest/v1/rpc/fp_auth_security_status') return json({ allowed:true,requires_mfa:false,needs_profile:false });
       if (url.pathname === '/auth/v1/user')
         return json({
           id: '33333333-3333-4333-8333-333333333333',

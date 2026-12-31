@@ -3,6 +3,7 @@ export const CUSTOMER_ORIGIN = 'https://www.formapoint.online';
 const customerHosts = new Set(['formapoint.online', 'www.formapoint.online']);
 const authPaths = new Set([
   '/prijava',
+  '/auth-nastavak',
   '/zaboravljena-lozinka',
   '/reset-lozinke',
   '/potvrda-emaila',
@@ -29,8 +30,17 @@ export function portalDestination(
 }
 export function loginDestination(from: unknown, admin: boolean) {
   const base = admin ? '/admin' : '/app';
-  return typeof from === 'string' &&
-    (from === base || from.startsWith(base + '/') || from.startsWith(base + '?'))
-    ? from
-    : base;
+  if (typeof from !== 'string' || /[\\\u0000-\u0020]/.test(from)) return base;
+  try {
+    const url = new URL(from, 'https://formapoint.invalid');
+    if (
+      url.origin !== 'https://formapoint.invalid' ||
+      !from.startsWith(base) ||
+      (url.pathname !== base && !url.pathname.startsWith(base + '/'))
+    )
+      return base;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return base;
+  }
 }

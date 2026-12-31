@@ -2636,3 +2636,11 @@ input[type='file'] {
 .analytics-consent{position:fixed;bottom:1rem;left:1rem;z-index:90;max-width:min(36rem,calc(100vw - 2rem));box-shadow:0 8px 35px #17224c26}.analytics-settings{display:block;margin:1rem auto;font:inherit;border:0;background:transparent;text-decoration:underline;color:inherit;cursor:pointer}
 .seo-center-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.5rem}.seo-center table{min-width:650px}.seo-center pre{white-space:pre-wrap;overflow-wrap:anywhere}.seo-center textarea{min-height:110px}.seo-center .seo-json{min-height:180px}
 .public-footer .footer-heading{font-size:1rem;font-weight:600;margin:0 0 1rem}
+
+/* Authenticator and completion: use existing FormaPoint panel/form styling. */
+.fp-security-frame { max-width: 580px; margin: 0 auto; display: grid; gap: 16px; }
+.fp-security-frame form, .fp-account-security { display: grid; gap: 14px; }
+.fp-security-frame .button, .fp-account-security .button { width: fit-content; max-width: 100%; }
+.fp-security-qr { display: block; width: min(230px, 100%); background: white; padding: 12px; border-radius: 12px; }
+.fp-security-secret { overflow-wrap: anywhere; user-select: all; }
+.fp-google-button { display: flex; justify-content: center; gap: 10px; width: 100%; }

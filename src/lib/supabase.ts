@@ -17,9 +17,29 @@ const {
 export const configured = ready;
 export const db = configured
   ? createClient(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
     })
   : null;
+// Public legal documents remain readable even while the signed-in account is
+// waiting for onboarding or MFA. This separate client never carries its JWT.
+const publicDb = configured
+  ? createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: 'fp-public-catalog',
+      },
+    })
+  : null;
+export function requirePublicDb() {
+  if (!publicDb) throw new Error('Javni sadržaj nije dostupan.');
+  return publicDb;
+}
 export function requireDb() {
   if (!db) throw new Error('Supabase nije konfiguriran. Ova mogućnost trenutačno nije dostupna.');
   return db;

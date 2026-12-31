@@ -1,3 +1,4 @@
+import { AccountSecurityPanel } from '../components/account-security-panel';
 import { FinalPaymentInfo } from '../components/final-payment-info';
 import { ProcessingCost, type ProcessingPlan } from '../components/processing-cost';
 import { BirthdayFields } from '../components/birthday-fields';
@@ -1775,9 +1776,10 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
     <>
       <PageHeader
         title="Postavke"
-        description="Upravljajte e-mail obavijestima."
+        description="Upravljajte prijavom, sigurnošću računa i e-mail obavijestima."
         embedded={embedded}
       />
+      <AccountSecurityPanel />
       <QueryState query={q}>
         <div className="panel">
           <label className="checkbox">

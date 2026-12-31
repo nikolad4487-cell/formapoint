@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { configured, requireDb } from '../lib/supabase';
+import { configured, requireDb, requirePublicDb } from '../lib/supabase';
 import type { ContentPage, SiteSettings } from '../lib/admin-tools';
 export function useSiteSettings() {
   return useQuery({
@@ -21,7 +21,7 @@ export function usePublishedPage(slug: string) {
     queryKey: ['content_pages', 'published', slug],
     enabled: configured && Boolean(slug),
     queryFn: async () => {
-      const { data, error } = await requireDb()
+      const { data, error } = await requirePublicDb()
         .from('content_pages')
         .select('*')
         .eq('slug', slug)

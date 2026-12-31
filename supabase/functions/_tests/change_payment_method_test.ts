@@ -30,6 +30,7 @@ Deno.test('Promjena načina plaćanja sigurno zatvara Stripe naplatu', async (t)
       url = new URL(req.url);
     const json = (d: unknown, status = 200) =>
       new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } });
+    if (url.pathname === '/rest/v1/rpc/fp_auth_security_status') return json({ allowed:true,requires_mfa:false,needs_profile:false });
     if (url.pathname === '/auth/v1/user') return json({ id: uid });
     if (url.pathname === '/rest/v1/rpc/rate_limit') return json(null);
     if (url.pathname === '/rest/v1/orders')

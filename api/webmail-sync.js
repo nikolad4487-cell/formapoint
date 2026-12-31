@@ -227,6 +227,14 @@ export default async function handler(req, res) {
       throw new SyncError(400, 'Osobni zahtjev ne prihvaća korisničke identitete.');
     const user = await authGet(config, '/auth/v1/user', token);
     if (!eligible(user)) throw new SyncError(403, 'Potreban je potvrđen korisnički račun.');
+    const security = await fetch(new URL('/rest/v1/rpc/fp_auth_security_status', config.url), {
+      method: 'POST', headers: { apikey: config.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: '{}', redirect: 'error', signal: AbortSignal.timeout(10000),
+    });
+    if (!security.ok) throw new SyncError(503, 'Provjera sigurnosti računa nije dostupna.');
+    const state = await security.json();
+    if (state?.allowed !== true || state.requires_mfa !== false || state.needs_profile !== false)
+      throw new SyncError(403, 'Potrebna je dodatna potvrda ili dovršavanje profila.');
     const results = await forward(config, [person(user)]),
       result = results.find((r) => r.sourceId === user.id);
     if (

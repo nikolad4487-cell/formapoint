@@ -1,15 +1,29 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { validSharedPassword, sharedPasswordHint } from '../lib/password';
 import { useAuth } from '../hooks/use-auth';
 import { requireDb } from '../lib/supabase';
 import { changeSharedPassword } from '../lib/password';
 import { Button } from './ui/button';
 
 export function ChangePassword() {
-  const { session } = useAuth();
+  const { session, security } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   if (!session || session.user.is_anonymous) return null;
+  if (security && !security.has_password)
+    return (
+      <section className="panel">
+        <h2>Postavite lozinku</h2>
+        <p>
+          Vaš Google račun još nema lozinku za klasičnu prijavu ili povezani WebmailHR sandučić.
+        </p>
+        <Button asChild variant="outline">
+          <Link to="/zaboravljena-lozinka">Postavi lozinku putem e-pošte</Link>
+        </Button>
+      </section>
+    );
   return (
     <form
       className="panel"
@@ -28,7 +42,17 @@ export function ChangePassword() {
         }
         setBusy(true);
         try {
-          await changeSharedPassword(requireDb().auth, session.user.id, current, next);
+          if (security?.has_mfa) {
+            // Do not create a new AAL1 session in the middle of a verified change.
+            if (!current || !validSharedPassword(next) || current === next)
+              throw new Error(sharedPasswordHint);
+            const updated = await requireDb().auth.updateUser({
+              password: next,
+              current_password: current,
+            });
+            if (updated.error || updated.data.user?.id !== session.user.id)
+              throw new Error('Lozinka nije promijenjena. Provjerite trenutačnu lozinku.');
+          } else await changeSharedPassword(requireDb().auth, session.user.id, current, next);
           form.reset();
           setNotice(
             'Lozinka je promijenjena. Nova lozinka vrijedi za FormaPoint i povezani WebmailHR sandučić.',
